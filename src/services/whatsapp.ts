@@ -32,6 +32,7 @@ import { clearAuthState } from "../utils/auth-state-dir.js";
 import {
   buildExtendedPollMessage,
   needsExtendedPoll,
+  selectableCount,
   type ExtendedPollSpec,
 } from "../core/poll-builder.js";
 import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
@@ -1590,6 +1591,7 @@ export class WhatsAppService {
       allowMultipleAnswers?: boolean;
       anonymous?: boolean;
       allowAddOption?: boolean;
+      maxAnswers?: number;
       idempotencyKey?: string | null;
     },
   ): Promise<any> {
@@ -1601,13 +1603,14 @@ export class WhatsAppService {
       allowMultipleAnswers: settings?.allowMultipleAnswers ?? true,
       anonymous: settings?.anonymous ?? false,
       allowAddOption: settings?.allowAddOption ?? false,
+      maxAnswers: settings?.maxAnswers,
     };
     // Dedup and idempotency work on a text fingerprint of the whole poll.
     const fingerprintText = [
       "poll",
       question,
       ...options,
-      spec.allowMultipleAnswers ? "multi" : "single",
+      `select:${selectableCount(spec)}`,
       spec.anonymous ? "anonymous" : "named",
       spec.allowAddOption ? "open" : "closed",
     ].join("\n");
@@ -1647,8 +1650,7 @@ export class WhatsAppService {
               poll: {
                 name: question,
                 values: options,
-                // Baileys: 0 lets voters pick any number of options, 1 only one.
-                selectableCount: spec.allowMultipleAnswers ? 0 : 1,
+                selectableCount: selectableCount(spec),
               },
             }),
     );

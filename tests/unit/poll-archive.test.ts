@@ -382,6 +382,47 @@ it("adds options that participants append to the poll", async () => {
   expect(service.getPollResults(group, "POLL")?.options).toHaveLength(3);
 });
 
+it("does not count votes with more selections than the poll allows", async () => {
+  const events = await start();
+  events.emit("contacts.upsert", [
+    { id: alice, name: "Alice" },
+    { id: bob, notify: "Bob" },
+  ]);
+  const single = poll();
+  single.message.pollCreationMessageV6 = {
+    ...single.message.pollCreationMessageV6,
+    selectableOptionsCount: 1,
+  } as typeof single.message.pollCreationMessageV6;
+  events.emit("messages.upsert", { messages: [single], type: "notify" });
+  events.emit("messages.update", [
+    {
+      key: parent,
+      update: {
+        pollUpdates: [
+          vote(alice, "alice-vote", 10, ["Dabei"]),
+          vote(bob, "bob-vote", 20, ["Dabei", "Fehlt"]),
+        ],
+      },
+    },
+  ]);
+
+  await vi.waitFor(() =>
+    expect(service.getPollResults(group, "POLL", "Bob")).toMatchObject({
+      maxAnswers: 1,
+      distinctVoters: 1,
+      rejectedVotes: 1,
+      options: [
+        { name: "Dabei", count: 1, voters: [{ id: alice }] },
+        { name: "Fehlt", count: 0, voters: [] },
+      ],
+      voter: {
+        status: "matched",
+        matches: [{ id: bob, status: "over_limit" }],
+      },
+    }),
+  );
+});
+
 it("exposes the read-only poll tool and discovers new polls with zero votes", async () => {
   const events = await start();
   events.emit("messages.upsert", { messages: [poll()], type: "notify" });

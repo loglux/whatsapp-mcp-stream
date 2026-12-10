@@ -4,6 +4,8 @@ export interface ExtendedPollSpec {
   question: string;
   options: string[];
   allowMultipleAnswers: boolean;
+  /** At most N selections; overrides allowMultipleAnswers when set. */
+  maxAnswers?: number;
   anonymous?: boolean;
   allowAddOption?: boolean;
 }
@@ -23,12 +25,17 @@ export function buildExtendedPollMessage(
     pollCreationMessageV6: {
       name: spec.question,
       options: spec.options.map((optionName) => ({ optionName })),
-      // 0 lets voters pick any number of options, 1 only one (same as Baileys).
-      selectableOptionsCount: spec.allowMultipleAnswers ? 0 : 1,
+      selectableOptionsCount: selectableCount(spec),
       ...(spec.anonymous ? { hideParticipantName: true } : {}),
       ...(spec.allowAddOption ? { allowAddOption: true } : {}),
     },
   };
+}
+
+// WhatsApp's selectableOptionsCount: 0 = any number, N = at most N.
+export function selectableCount(spec: ExtendedPollSpec): number {
+  if (spec.maxAnswers) return spec.maxAnswers;
+  return spec.allowMultipleAnswers ? 0 : 1;
 }
 
 export function needsExtendedPoll(spec: ExtendedPollSpec): boolean {

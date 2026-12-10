@@ -482,6 +482,15 @@ export function registerMessageTools(
         .optional()
         .default(true)
         .describe("Let voters select more than one option"),
+      max_answers: z
+        .number()
+        .int()
+        .min(1)
+        .max(12)
+        .optional()
+        .describe(
+          "Let voters select at most this many options. Overrides allow_multiple_answers; 1 means a single answer.",
+        ),
       anonymous: z
         .boolean()
         .optional()
@@ -510,9 +519,15 @@ export function registerMessageTools(
       allow_multiple_answers,
       anonymous,
       allow_add_option,
+      max_answers,
       idempotency_key,
     }): Promise<CallToolResult> => {
       try {
+        if (max_answers !== undefined && max_answers > options.length) {
+          throw new Error(
+            `max_answers (${max_answers}) cannot exceed the number of options (${options.length})`,
+          );
+        }
         log.info(
           {
             recipient_jid,
@@ -521,6 +536,7 @@ export function registerMessageTools(
             allowMultipleAnswers: allow_multiple_answers,
             anonymous,
             allowAddOption: allow_add_option,
+            maxAnswers: max_answers,
             hasIdempotencyKey: Boolean(idempotency_key),
           },
           "send_poll tool invoked",
@@ -533,6 +549,7 @@ export function registerMessageTools(
             allowMultipleAnswers: allow_multiple_answers,
             anonymous,
             allowAddOption: allow_add_option,
+            maxAnswers: max_answers,
             idempotencyKey: idempotency_key,
           },
         );

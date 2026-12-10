@@ -31,6 +31,34 @@ describe("MessageStore migrations", () => {
   });
 });
 
+describe("MessageStore poll schema upgrade", () => {
+  it("adds selectable_count to a polls table created by an older version", async () => {
+    const Database = (await import("better-sqlite3")).default;
+    const oldPath = path.join(tmpDir, "old.sqlite");
+    const old = new Database(oldPath);
+    old.exec(`CREATE TABLE polls (
+      chat_jid TEXT NOT NULL, poll_id TEXT NOT NULL, message_id TEXT,
+      question TEXT, options_json TEXT, anonymous INTEGER, revision_ms INTEGER,
+      PRIMARY KEY (chat_jid, poll_id))`);
+    old
+      .prepare(
+        "INSERT INTO polls VALUES ('g@g.us', 'P1', 'g@g.us:P1', 'Q?', '[]', 0, 1)",
+      )
+      .run();
+    old.close();
+
+    const upgraded = new MessageStore(oldPath);
+    try {
+      const poll = upgraded.readPoll(["g@g.us"], "P1");
+      expect(poll).toMatchObject({ question: "Q?", selectable_count: null });
+      // a second open must not try to add the column again
+      new MessageStore(oldPath).close();
+    } finally {
+      upgraded.close();
+    }
+  });
+});
+
 describe("MessageStore chats", () => {
   it("upserts and lists chats", () => {
     store.upsertChat({
@@ -94,7 +122,11 @@ describe("MessageStore messages", () => {
 
   it("upgrades stub body/type when a later upsert has real content", () => {
     store.upsertMessage({ ...sample, body: "", type: "unknown" });
-    store.upsertMessage({ ...sample, body: "hello world", type: "conversation" });
+    store.upsertMessage({
+      ...sample,
+      body: "hello world",
+      type: "conversation",
+    });
     const msg = store.getMessageById(sample.id);
     expect(msg?.body).toBe("hello world");
     expect(msg?.type).toBe("conversation");
@@ -107,7 +139,11 @@ describe("MessageStore messages", () => {
   });
 
   it("does not overwrite real content with empty body from a later upsert", () => {
-    store.upsertMessage({ ...sample, body: "real content", type: "conversation" });
+    store.upsertMessage({
+      ...sample,
+      body: "real content",
+      type: "conversation",
+    });
     store.upsertMessage({ ...sample, body: "", type: "unknown" });
     const msg = store.getMessageById(sample.id);
     expect(msg?.body).toBe("real content");
