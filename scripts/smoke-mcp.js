@@ -124,13 +124,6 @@ async function main() {
       expectToolError: false,
     },
     {
-      name: "get_message_by_id",
-      args: {
-        message_id: "353876219642@s.whatsapp.net:AE878D86764FD890443AA4165CE69FB3",
-      },
-      expectToolError: false,
-    },
-    {
       name: "download_media",
       args: {
         message_id: "nope:nope",
@@ -142,6 +135,7 @@ async function main() {
   ];
 
   let firstChatId = "";
+  let firstMessageId = "";
 
   for (const test of testMatrix) {
     const res = await callTool(init.sessionId, toolId++, test.name, test.args);
@@ -163,6 +157,31 @@ async function main() {
         // ignore
       }
     }
+    if (test.name === "search_messages" && typeof text === "string") {
+      try {
+        const arr = JSON.parse(text);
+        if (Array.isArray(arr) && arr[0]?.id) firstMessageId = arr[0].id;
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (firstMessageId) {
+    const byMsgId = await callTool(
+      init.sessionId,
+      toolId++,
+      "get_message_by_id",
+      { message_id: firstMessageId },
+    );
+    report.push({
+      step: "get_message_by_id",
+      ok: byMsgId.status === 200 && !byMsgId.parsed?.error,
+      status: byMsgId.status,
+      isError: Boolean(byMsgId.parsed?.result?.isError),
+      expectedToolError: false,
+      brief: shortText(textFromResult(byMsgId.parsed)),
+    });
   }
 
   if (firstChatId) {
