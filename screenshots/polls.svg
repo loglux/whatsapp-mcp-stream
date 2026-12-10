@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="436" viewBox="0 0 980 436" role="img" aria-labelledby="t d">
+  <title id="t">Poll in a group chat and the result returned by get_poll_results</title>
+  <desc id="d">Left: a single-choice poll "Where do we meet on Friday?" with Pub 2 votes, Cinema 1, Stay home 0. Right: the JSON the assistant receives from get_poll_results with counts and voter names.</desc>
+  <rect width="980" height="436" rx="16" fill="#f6f8fa"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <text x="32" y="42" font-size="14" font-weight="600" fill="#57606a">In the group chat</text>
+
+    <rect x="32" y="58" width="410" height="326" rx="14" fill="#d9fdd3"/>
+    <text x="54" y="96" font-size="18" font-weight="700" fill="#111b21">Where do we meet on Friday?</text>
+    <text x="54" y="122" font-size="13" fill="#54656f">● Select one</text>
+
+    <!-- Pub: selected, 2 votes -->
+    <circle cx="66" cy="160" r="10" fill="#25a35a"/>
+    <path d="M61 160 l3.5 3.5 l6.5 -7" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="88" y="165" font-size="16" fill="#111b21">Pub</text>
+    <text x="420" y="165" font-size="14" fill="#111b21" text-anchor="end">2</text>
+    <rect x="88" y="178" width="332" height="7" rx="3.5" fill="#c3e8bd"/>
+    <rect x="88" y="178" width="221" height="7" rx="3.5" fill="#25a35a"/>
+
+    <!-- Cinema: 1 vote -->
+    <circle cx="66" cy="224" r="9.5" fill="none" stroke="#54656f" stroke-width="2"/>
+    <text x="88" y="229" font-size="16" fill="#111b21">Cinema</text>
+    <text x="420" y="229" font-size="14" fill="#111b21" text-anchor="end">1</text>
+    <rect x="88" y="242" width="332" height="7" rx="3.5" fill="#c3e8bd"/>
+    <rect x="88" y="242" width="111" height="7" rx="3.5" fill="#25a35a"/>
+
+    <!-- Stay home: 0 votes -->
+    <circle cx="66" cy="288" r="9.5" fill="none" stroke="#54656f" stroke-width="2"/>
+    <text x="88" y="293" font-size="16" fill="#111b21">Stay home</text>
+    <text x="420" y="293" font-size="14" fill="#111b21" text-anchor="end">0</text>
+    <rect x="88" y="306" width="332" height="7" rx="3.5" fill="#c3e8bd"/>
+
+    <line x1="32" y1="340" x2="442" y2="340" stroke="#b6dcb0"/>
+    <text x="237" y="368" font-size="15" font-weight="600" fill="#1d8f4e" text-anchor="middle">View votes</text>
+
+    <!-- arrow -->
+    <line x1="456" y1="221" x2="500" y2="221" stroke="#57606a" stroke-width="2"/>
+    <path d="M500 215 l9 6 l-9 6 z" fill="#57606a"/>
+
+    <text x="522" y="42" font-size="14" font-weight="600" fill="#57606a">What the assistant gets from get_poll_results</text>
+  </g>
+
+  <rect x="522" y="58" width="426" height="326" rx="12" fill="#1f2328"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" fill="#e6edf3">
+    <text x="542" y="88">{</text>
+    <text x="557" y="110"><tspan fill="#7ee787">"question"</tspan>: <tspan fill="#a5d6ff">"Where do we meet on Friday?"</tspan>,</text>
+    <text x="557" y="132"><tspan fill="#7ee787">"anonymous"</tspan>: <tspan fill="#79c0ff">false</tspan>,</text>
+    <text x="557" y="154"><tspan fill="#7ee787">"options"</tspan>: [</text>
+    <text x="572" y="176">{ <tspan fill="#7ee787">"name"</tspan>: <tspan fill="#a5d6ff">"Pub"</tspan>, <tspan fill="#7ee787">"count"</tspan>: <tspan fill="#79c0ff">2</tspan>,</text>
+    <text x="587" y="198"><tspan fill="#7ee787">"voters"</tspan>: [<tspan fill="#a5d6ff">"Anna"</tspan>, <tspan fill="#a5d6ff">"Ben"</tspan>] },</text>
+    <text x="572" y="220">{ <tspan fill="#7ee787">"name"</tspan>: <tspan fill="#a5d6ff">"Cinema"</tspan>, <tspan fill="#7ee787">"count"</tspan>: <tspan fill="#79c0ff">1</tspan>,</text>
+    <text x="587" y="242"><tspan fill="#7ee787">"voters"</tspan>: [<tspan fill="#a5d6ff">"Chris"</tspan>] },</text>
+    <text x="572" y="264">{ <tspan fill="#7ee787">"name"</tspan>: <tspan fill="#a5d6ff">"Stay home"</tspan>, <tspan fill="#7ee787">"count"</tspan>: <tspan fill="#79c0ff">0</tspan>,</text>
+    <text x="587" y="286"><tspan fill="#7ee787">"voters"</tspan>: [] }</text>
+    <text x="557" y="308">],</text>
+    <text x="557" y="330"><tspan fill="#7ee787">"distinctVoters"</tspan>: <tspan fill="#79c0ff">3</tspan></text>
+    <text x="542" y="352">}</text>
+  </g>
+  <text x="948" y="410" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#6e7781" text-anchor="end">Simplified: each voter is returned as { id, name }.</text>
+</svg>

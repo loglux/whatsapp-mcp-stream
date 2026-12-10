@@ -29,6 +29,11 @@ import { JidResolver } from "./jid-resolver.js";
 import { RecoveryManager } from "./recovery-manager.js";
 import { withTimeout } from "../utils/with-timeout.js";
 import { clearAuthState } from "../utils/auth-state-dir.js";
+import {
+  buildExtendedPollMessage,
+  needsExtendedPoll,
+  type ExtendedPollSpec,
+} from "../core/poll-builder.js";
 import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
 import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
@@ -39,6 +44,7 @@ import {
   ALL_WA_PATCH_NAMES,
   DisconnectReason,
   downloadContentFromMessage,
+  generateWAMessageFromContent,
   type WAMessage,
   type WAMessageKey,
 } from "baileys";
@@ -1577,18 +1583,25 @@ export class WhatsAppService {
     options: string[],
     settings?: {
       allowMultipleAnswers?: boolean;
+      anonymous?: boolean;
       idempotencyKey?: string | null;
     },
   ): Promise<any> {
     const socket = this.getSocket();
     const normalized = this.jidResolver.resolveLookupJid(jid);
-    const allowMultiple = settings?.allowMultipleAnswers ?? true;
+    const spec: ExtendedPollSpec = {
+      question,
+      options,
+      allowMultipleAnswers: settings?.allowMultipleAnswers ?? true,
+      anonymous: settings?.anonymous ?? false,
+    };
     // Dedup and idempotency work on a text fingerprint of the whole poll.
     const fingerprintText = [
       "poll",
       question,
       ...options,
-      allowMultiple ? "multi" : "single",
+      spec.allowMultipleAnswers ? "multi" : "single",
+      spec.anonymous ? "anonymous" : "named",
     ].join("\n");
     const idempotencyKey = settings?.idempotencyKey?.trim() || null;
     const requestFingerprint = this.idempotency.buildRequestFingerprint(
@@ -1620,14 +1633,16 @@ export class WhatsAppService {
       normalized,
       fingerprintText,
       () =>
-        socket.sendMessage(normalized, {
-          poll: {
-            name: question,
-            values: options,
-            // Baileys: 0 lets voters pick any number of options, 1 only one.
-            selectableCount: allowMultiple ? 0 : 1,
-          },
-        }),
+        needsExtendedPoll(spec)
+          ? this.relayExtendedPoll(socket, normalized, spec)
+          : socket.sendMessage(normalized, {
+              poll: {
+                name: question,
+                values: options,
+                // Baileys: 0 lets voters pick any number of options, 1 only one.
+                selectableCount: spec.allowMultipleAnswers ? 0 : 1,
+              },
+            }),
     );
     if (idempotencyKey) {
       this.idempotency.persistIdempotentResult(
@@ -1639,6 +1654,31 @@ export class WhatsAppService {
       );
     }
     return result;
+  }
+
+  // Mirrors Baileys' sendMessage for polls: relayMessage remembers the message
+  // secret (so votes decrypt), the poll needs the polltype=creation meta node,
+  // and the own-message echo is emitted like emitOwnEvents does.
+  private async relayExtendedPoll(
+    socket: any,
+    jid: string,
+    spec: ExtendedPollSpec,
+  ): Promise<any> {
+    const message = buildExtendedPollMessage(
+      spec,
+      crypto.getRandomValues(new Uint8Array(32)),
+    );
+    const fullMsg = generateWAMessageFromContent(jid, message, {
+      userJid: socket.user?.id,
+    });
+    await socket.relayMessage(jid, fullMsg.message, {
+      messageId: fullMsg.key.id,
+      additionalNodes: [{ tag: "meta", attrs: { polltype: "creation" } }],
+    });
+    Promise.resolve(socket.upsertMessage?.(fullMsg, "append")).catch((err) =>
+      log.warn({ err, jid }, "Failed to emit sent poll locally"),
+    );
+    return fullMsg;
   }
 
   async sendMessage(jid: string, message: string): Promise<any> {

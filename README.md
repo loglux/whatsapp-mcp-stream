@@ -145,12 +145,14 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `get_message_context` | Get recent messages around a specific message. |
 | `get_last_interaction` | Get the most recent message for a JID. |
 | `send_message` | Send a text message to a person or group. Supports `idempotency_key`. |
-| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default). Supports `idempotency_key`. |
+| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `anonymous`). Supports `idempotency_key`. |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
 #### Polls
 
 `send_poll` posts a poll; `get_poll_results` reads it back.
+
+![A poll in a group chat and what get_poll_results returns for it](screenshots/polls.svg)
 
 ```jsonc
 // send_poll
@@ -158,7 +160,8 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
   "recipient_jid": "120363000000000000@g.us",
   "question": "Where do we meet on Friday?",
   "options": ["Cinema", "Pub", "Stay home"],
-  "allow_multiple_answers": false
+  "allow_multiple_answers": false,
+  "anonymous": false
 }
 
 // get_poll_results: message_id comes from send_poll, list_messages or search_messages
@@ -168,7 +171,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 - Votes are decrypted as they arrive and stored in the local archive, so results can be read without a live connection.
 - Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Several selections per voter are supported.
 - An optional `voter` filters by contact name or JID.
-- Anonymous polls return counts only, without voter identities.
+- `anonymous: true` hides who voted for what in WhatsApp. This hides names in the apps; votes are still sent by each participant. For anonymous polls `get_poll_results` returns counts only, without voter identities.
 - Only polls and votes seen by this server are included; older history may be missing.
 
 ### Media
