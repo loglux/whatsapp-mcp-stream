@@ -14,7 +14,7 @@ const logDir = path.join(process.cwd(), "logs");
 if (!isBrowser && !fs.existsSync(logDir)) {
   try {
     fs.mkdirSync(logDir, { recursive: true });
-  } catch (e) {
+  } catch {
     // Silent fail if directory creation fails
   }
 }
@@ -57,7 +57,7 @@ const browserDestination = {
           ? existingLog.substring(existingLog.length - maxSize / 2) + msg
           : existingLog + msg;
       storage.setItem(key, newLog);
-    } catch (e) {
+    } catch {
       // Silent fail if localStorage is not available
     }
     return true;
@@ -92,7 +92,7 @@ export const getLogs = (): string => {
       return fs.existsSync(logFilePath)
         ? fs.readFileSync(logFilePath, "utf8")
         : "";
-    } catch (e) {
+    } catch {
       return "";
     }
   }
