@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="976" height="430" viewBox="0 0 976 430" role="img" aria-labelledby="t d">
+  <title id="t">Three kinds of polls send_poll can create</title>
+  <desc id="d">Left: an anonymous single-choice poll showing counts only. Middle: a poll limited to two answers where the remaining options are disabled. Right: a poll where participants added their own option, with an Add option button.</desc>
+  <rect width="976" height="430" rx="16" fill="#f6f8fa"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+
+    <!-- ===== Card 1: anonymous ===== -->
+    <rect x="24" y="24" width="296" height="300" rx="14" fill="#d9fdd3"/>
+    <text x="42" y="58" font-size="15" font-weight="700" fill="#111b21">How many books did you</text>
+    <text x="42" y="78" font-size="15" font-weight="700" fill="#111b21">finish this year?</text>
+    <text x="42" y="102" font-size="12" fill="#54656f">● Select one · Names hidden</text>
+
+    <circle cx="52" cy="134" r="8" fill="#25a35a"/>
+    <path d="M48 134 l3 3 l5.5 -6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="68" y="139" font-size="14" fill="#111b21">0, but I started many</text>
+    <text x="304" y="139" font-size="13" fill="#111b21" text-anchor="end">2</text>
+    <rect x="68" y="150" width="236" height="6" rx="3" fill="#c3e8bd"/>
+    <rect x="68" y="150" width="157" height="6" rx="3" fill="#25a35a"/>
+
+    <circle cx="52" cy="186" r="7.5" fill="none" stroke="#54656f" stroke-width="1.8"/>
+    <text x="68" y="191" font-size="14" fill="#111b21">1–3</text>
+    <text x="304" y="191" font-size="13" fill="#111b21" text-anchor="end">1</text>
+    <rect x="68" y="202" width="236" height="6" rx="3" fill="#c3e8bd"/>
+    <rect x="68" y="202" width="79" height="6" rx="3" fill="#25a35a"/>
+
+    <circle cx="52" cy="238" r="7.5" fill="none" stroke="#54656f" stroke-width="1.8"/>
+    <text x="68" y="243" font-size="14" fill="#111b21">4–10</text>
+    <text x="304" y="243" font-size="13" fill="#111b21" text-anchor="end">0</text>
+    <rect x="68" y="254" width="236" height="6" rx="3" fill="#c3e8bd"/>
+
+    <line x1="24" y1="282" x2="320" y2="282" stroke="#b6dcb0"/>
+    <text x="172" y="308" font-size="13" font-weight="600" fill="#1d8f4e" text-anchor="middle">View votes</text>
+
+    <!-- ===== Card 2: max answers ===== -->
+    <rect x="340" y="24" width="296" height="300" rx="14" fill="#d9fdd3"/>
+    <text x="358" y="58" font-size="15" font-weight="700" fill="#111b21">Pick up to two gifts</text>
+    <text x="358" y="82" font-size="12" fill="#54656f">●● Select one or more</text>
+
+    <circle cx="368" cy="114" r="8" fill="#25a35a"/>
+    <path d="M364 114 l3 3 l5.5 -6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="384" y="119" font-size="14" fill="#111b21">Books</text>
+    <text x="620" y="119" font-size="13" fill="#111b21" text-anchor="end">1</text>
+    <rect x="384" y="130" width="236" height="6" rx="3" fill="#25a35a"/>
+
+    <circle cx="368" cy="166" r="8" fill="#25a35a"/>
+    <path d="M364 166 l3 3 l5.5 -6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="384" y="171" font-size="14" fill="#111b21">Gadgets</text>
+    <text x="620" y="171" font-size="13" fill="#111b21" text-anchor="end">1</text>
+    <rect x="384" y="182" width="236" height="6" rx="3" fill="#25a35a"/>
+
+    <circle cx="368" cy="218" r="7.5" fill="none" stroke="#a9c9a4" stroke-width="1.8"/>
+    <text x="384" y="223" font-size="14" fill="#111b21">Concert tickets</text>
+    <text x="620" y="223" font-size="13" fill="#111b21" text-anchor="end">0</text>
+    <rect x="384" y="234" width="236" height="6" rx="3" fill="#c3e8bd"/>
+
+    <circle cx="368" cy="262" r="7.5" fill="none" stroke="#a9c9a4" stroke-width="1.8"/>
+    <text x="384" y="267" font-size="14" fill="#111b21">Warm socks</text>
+    <text x="620" y="267" font-size="13" fill="#111b21" text-anchor="end">0</text>
+    <rect x="384" y="276" width="236" height="6" rx="3" fill="#c3e8bd"/>
+
+    <line x1="340" y1="294" x2="636" y2="294" stroke="#b6dcb0"/>
+    <text x="488" y="315" font-size="13" font-weight="600" fill="#1d8f4e" text-anchor="middle">View votes</text>
+
+    <!-- ===== Card 3: add option ===== -->
+    <rect x="656" y="24" width="296" height="300" rx="14" fill="#d9fdd3"/>
+    <text x="674" y="58" font-size="15" font-weight="700" fill="#111b21">What shall we do at the</text>
+    <text x="674" y="78" font-size="15" font-weight="700" fill="#111b21">weekend?</text>
+    <text x="674" y="102" font-size="12" fill="#54656f">●● Select one or more</text>
+
+    <circle cx="684" cy="134" r="7.5" fill="none" stroke="#54656f" stroke-width="1.8"/>
+    <text x="700" y="139" font-size="14" fill="#111b21">Christmas market</text>
+    <text x="936" y="139" font-size="13" fill="#111b21" text-anchor="end">2</text>
+    <rect x="700" y="150" width="236" height="6" rx="3" fill="#c3e8bd"/>
+    <rect x="700" y="150" width="157" height="6" rx="3" fill="#25a35a"/>
+
+    <circle cx="684" cy="186" r="7.5" fill="none" stroke="#54656f" stroke-width="1.8"/>
+    <text x="700" y="191" font-size="14" fill="#111b21">Cinema</text>
+    <text x="936" y="191" font-size="13" fill="#111b21" text-anchor="end">1</text>
+    <rect x="700" y="202" width="236" height="6" rx="3" fill="#c3e8bd"/>
+    <rect x="700" y="202" width="79" height="6" rx="3" fill="#25a35a"/>
+
+    <circle cx="684" cy="238" r="7.5" fill="none" stroke="#54656f" stroke-width="1.8"/>
+    <text x="700" y="243" font-size="14" fill="#111b21">Ice skating</text>
+    <text x="936" y="243" font-size="13" fill="#111b21" text-anchor="end">1</text>
+    <rect x="700" y="254" width="236" height="6" rx="3" fill="#c3e8bd"/>
+    <rect x="700" y="254" width="79" height="6" rx="3" fill="#25a35a"/>
+
+    <text x="674" y="290" font-size="14" font-weight="600" fill="#1d8f4e">+ Add option</text>
+    <line x1="656" y1="300" x2="952" y2="300" stroke="#b6dcb0"/>
+    <text x="804" y="318" font-size="13" font-weight="600" fill="#1d8f4e" text-anchor="middle">View votes</text>
+
+    <!-- captions -->
+    <text x="172" y="356" font-size="14" font-weight="700" fill="#24292f" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">anonymous: true</text>
+    <text x="172" y="380" font-size="13" fill="#57606a" text-anchor="middle">Names hidden in WhatsApp;</text>
+    <text x="172" y="398" font-size="13" fill="#57606a" text-anchor="middle">results return counts only</text>
+
+    <text x="488" y="356" font-size="14" font-weight="700" fill="#24292f" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">max_answers: 2</text>
+    <text x="488" y="380" font-size="13" fill="#57606a" text-anchor="middle">Other options are disabled after two;</text>
+    <text x="488" y="398" font-size="13" fill="#57606a" text-anchor="middle">over-limit votes are not counted</text>
+
+    <text x="804" y="356" font-size="14" font-weight="700" fill="#24292f" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">allow_add_option: true</text>
+    <text x="804" y="380" font-size="13" fill="#57606a" text-anchor="middle">Participants add options (mobile apps);</text>
+    <text x="804" y="398" font-size="13" fill="#57606a" text-anchor="middle">results mark them "added"</text>
+  </g>
+</svg>

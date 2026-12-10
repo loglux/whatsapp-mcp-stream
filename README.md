@@ -169,6 +169,8 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 { "chat_id": "120363000000000000@g.us", "message_id": "120363000000000000@g.us:3EB0…" }
 ```
 
+![Three kinds of polls: anonymous, limited to two answers, and open to added options](screenshots/poll-types.svg)
+
 - Votes are decrypted as they arrive and stored in the local archive, so results can be read without a live connection.
 - Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Several selections per voter are supported.
 - `max_answers: N` limits voters to N options. The apps enforce it; a vote with more selections than allowed (for example from a modified client) is not counted and is reported in `rejectedVotes`.
