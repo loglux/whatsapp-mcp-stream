@@ -103,6 +103,7 @@ export class PollArchive {
       options_json: JSON.stringify([...options.values()]),
       anonymous: Number(poll.hideParticipantName === true),
       revision_ms: revisionMs,
+      selectable_count: poll.selectableOptionsCount ?? 0,
     });
   }
 
@@ -295,6 +296,10 @@ export class PollArchive {
       .map((id) => this.jids.resolveCanonicalChatId(id));
     let distinctVoters = 0;
     let unmatchedSelections = 0;
+    // The apps enforce selectableOptionsCount; a modified client could still
+    // send more selections, so such votes are reported but not counted.
+    const maxAnswers = Number(poll.selectable_count) || 0;
+    let rejectedVotes = 0;
     // Both JID forms can have been stored before a mapping was known.
     // Rows are newest first so the latest selection wins across aliases.
     for (const row of poll.votes) {
@@ -302,7 +307,9 @@ export class PollArchive {
       if (seen.has(id)) continue;
       seen.add(id);
       const selected = JSON.parse(row.selections_json) as string[];
-      if (selected.length) distinctVoters++;
+      const overLimit = maxAnswers > 0 && selected.length > maxAnswers;
+      if (overLimit) rejectedVotes++;
+      else if (selected.length) distinctVoters++;
       const contact = poll.anonymous
         ? null
         : this.contacts.getContactSummary(id);
@@ -313,9 +320,9 @@ export class PollArchive {
       for (const hash of selected) {
         const option = optionsByHash.get(hash);
         if (option) {
-          option.voters.push(entry);
+          if (!overLimit) option.voters.push(entry);
           choices.push(option.name);
-        } else {
+        } else if (!overLimit) {
           unmatchedSelections++;
         }
       }
@@ -332,7 +339,11 @@ export class PollArchive {
       )
         matches.push({
           ...entry,
-          status: selected.length ? "observed" : "withdrawn",
+          status: overLimit
+            ? "over_limit"
+            : selected.length
+              ? "observed"
+              : "withdrawn",
           selections: choices,
           unmatchedSelections: selected.length - choices.length,
         });
@@ -348,8 +359,10 @@ export class PollArchive {
         count: voters.length,
         ...(poll.anonymous ? {} : { voters }),
       })),
+      maxAnswers: maxAnswers > 0 ? maxAnswers : null,
       distinctVoters,
       unmatchedSelections,
+      rejectedVotes,
       coverage: "observed_votes_only",
       completeHistoryVerified: false,
       ...(voter

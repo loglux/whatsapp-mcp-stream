@@ -100,6 +100,8 @@ export interface StoredPoll {
   options_json: string;
   anonymous: number;
   revision_ms: number;
+  /** WhatsApp selectableOptionsCount: 0 = any number, N = at most N. */
+  selectable_count?: number | null;
 }
 
 export interface StoredPollAddedOption {
@@ -162,6 +164,7 @@ export class MessageStore {
         options_json TEXT,
         anonymous INTEGER,
         revision_ms INTEGER,
+        selectable_count INTEGER,
         PRIMARY KEY (chat_jid, poll_id)
       );
 
@@ -272,6 +275,16 @@ export class MessageStore {
       CREATE INDEX IF NOT EXISTS idx_idempotency_expires_at ON idempotency_keys(expires_at);
     `;
     this.db.exec(sql);
+    this.addColumnIfMissing("polls", "selectable_count", "INTEGER");
+  }
+
+  private addColumnIfMissing(table: string, column: string, type: string) {
+    const columns = this.db.prepare(`PRAGMA table_info(${table})`).all() as {
+      name: string;
+    }[];
+    if (!columns.some((c) => c.name === column)) {
+      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    }
   }
 
   upsertChat(chat: StoredChat): void {
@@ -325,17 +338,18 @@ export class MessageStore {
   upsertPoll(poll: StoredPoll): void {
     this.db
       .prepare(
-        `INSERT INTO polls (chat_jid, poll_id, message_id, question, options_json, anonymous, revision_ms)
-       VALUES (@chat_jid, @poll_id, @message_id, @question, @options_json, @anonymous, @revision_ms)
+        `INSERT INTO polls (chat_jid, poll_id, message_id, question, options_json, anonymous, revision_ms, selectable_count)
+       VALUES (@chat_jid, @poll_id, @message_id, @question, @options_json, @anonymous, @revision_ms, @selectable_count)
        ON CONFLICT(chat_jid, poll_id) DO UPDATE SET
          message_id = excluded.message_id,
          question = excluded.question,
          options_json = excluded.options_json,
          anonymous = MAX(COALESCE(polls.anonymous, 0), excluded.anonymous),
-         revision_ms = excluded.revision_ms
+         revision_ms = excluded.revision_ms,
+         selectable_count = excluded.selectable_count
        WHERE polls.revision_ms IS NULL OR excluded.revision_ms >= polls.revision_ms`,
       )
-      .run(poll);
+      .run({ selectable_count: null, ...poll });
   }
 
   upsertPollVote(vote: StoredPollVote): void {

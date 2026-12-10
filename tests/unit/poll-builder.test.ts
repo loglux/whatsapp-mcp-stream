@@ -3,6 +3,7 @@ import { proto } from "baileys";
 import {
   buildExtendedPollMessage,
   needsExtendedPoll,
+  selectableCount,
 } from "../../src/core/poll-builder.js";
 import { getPollCreation } from "../../src/core/poll-message.js";
 import { extractAddedOption } from "../../src/services/poll-archive.js";
@@ -52,6 +53,22 @@ describe("buildExtendedPollMessage", () => {
     const poll = getPollCreation(decoded);
     expect(poll?.name).toBe("Where do we meet?");
     expect(poll?.options?.map((o) => o.optionName)).toEqual(["Cinema", "Pub"]);
+  });
+});
+
+describe("maxAnswers", () => {
+  it("maps max answers to selectableOptionsCount", () => {
+    expect(selectableCount({ ...base, allowMultipleAnswers: true })).toBe(0);
+    expect(selectableCount({ ...base, allowMultipleAnswers: false })).toBe(1);
+    expect(
+      selectableCount({ ...base, allowMultipleAnswers: true, maxAnswers: 2 }),
+    ).toBe(2);
+    expect(
+      buildExtendedPollMessage(
+        { ...base, maxAnswers: 2, anonymous: true },
+        secret,
+      ).pollCreationMessageV6?.selectableOptionsCount,
+    ).toBe(2);
   });
 });
 
