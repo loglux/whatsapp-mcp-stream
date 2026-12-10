@@ -65,8 +65,13 @@ The server is linked to your account as an extra device, the same way WhatsApp W
 ```bash
 git clone https://github.com/loglux/whatsapp-mcp-stream.git
 cd whatsapp-mcp-stream
-docker compose up -d --build
+docker compose pull      # prebuilt image (linux/amd64, linux/arm64)
+docker compose up -d
 ```
+
+To build from source instead, run `docker compose up -d --build`. Images are published to `ghcr.io/loglux/whatsapp-mcp-stream` for every [release](https://github.com/loglux/whatsapp-mcp-stream/releases) (`latest`, `1.1`, `1.1.0`, …); pin a version in `docker-compose.yml` if you prefer.
+
+**Updating:** `git pull && docker compose pull && docker compose up -d`. Data and the WhatsApp session live in Docker volumes and are kept.
 
 **2. Link your WhatsApp account.** Open the admin UI at `http://localhost:3003/admin` and click **Get QR Code**. On your phone, open WhatsApp → **Settings → Linked devices → Link a device** and scan the code. The status changes to *Authenticated*. If the QR area stays blank, refresh the page and click the button again.
 

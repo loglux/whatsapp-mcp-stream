@@ -1,5 +1,7 @@
 services:
   mcp-whatsapp:
+    # Prebuilt image from GitHub releases; `docker compose up -d --build` builds from source instead.
+    image: ghcr.io/loglux/whatsapp-mcp-stream:latest
     build: .
     container_name: whatsapp-mcp-stream
     restart: always
