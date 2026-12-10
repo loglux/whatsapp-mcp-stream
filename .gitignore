@@ -15,7 +15,7 @@ WA_RECOVERY_ARCHITECTURE.md
 ROADMAP.md
 docker-compose.alt.yml
 
-# Synology DNS workaround (copy from resolv.conf.example if needed)
+# NAS DNS workaround for dockerd --iptables=false (copy from resolv.conf.example if needed)
 resolv.conf
 docker-compose.override.yml
 

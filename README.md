@@ -2,43 +2,357 @@
 
 [![CI](https://github.com/loglux/whatsapp-mcp-stream/actions/workflows/ci.yml/badge.svg)](https://github.com/loglux/whatsapp-mcp-stream/actions/workflows/ci.yml)
 
-A WhatsApp MCP server built around **Streamable HTTP** transport, using **Baileys** for WhatsApp connectivity, with a web admin UI and bidirectional media flow (upload + download).
+An MCP server that connects an AI assistant to your WhatsApp account. It speaks **Streamable HTTP** at `/mcp`, uses **[Baileys](https://github.com/WhiskeySockets/Baileys)** to link to WhatsApp as a companion device (like WhatsApp Web), and comes with a web admin UI.
 
-Key points:
+What an assistant can do through it:
 
-- Transport: Streamable HTTP at `/mcp`
-- Engine: Baileys
-- Admin UI: QR, status, logout, runtime settings, chat history viewer
-- Media: upload endpoints + `/media` hosting + MCP download tool
-- Polls: send a poll and read its results, including who voted for what
+- **Read** chats, groups, contacts and message history, and search messages
+- **Send** text messages, media (images, video, audio, documents) and polls
+- **Read poll results**, including who voted for what
+- **Download** media from messages and export chats
+- **Audit groups**: shared members, members without a direct chat or missing from contacts
 
-## Quick Start (Docker)
+## Contents
 
-```bash
-# build and run
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Security](#security)
+- [MCP tools](#mcp-tools)
+- [Admin UI and runtime settings](#admin-ui-and-runtime-settings)
+- [Media](#media)
+- [Data and persistence](#data-and-persistence)
+- [Reliability](#reliability)
+- [Configuration](#configuration)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [License](#license)
 
-docker compose build
+## How it works
 
-docker compose up -d
+```mermaid
+flowchart LR
+    client["AI assistant<br/>(MCP client)"] --> gateway["Auth gateway<br/>(recommended)"]
+    gateway -->|"Streamable HTTP /mcp"| server
+    browser["Browser"] -->|"/admin"| server
+
+    subgraph server["whatsapp-mcp-stream (Docker)"]
+        tools["MCP tools"] --> wa["WhatsApp service"]
+        admin["Admin UI + REST API"] --> wa
+        wa --> baileys["Baileys"]
+        wa --> store[("store.sqlite<br/>chats, messages, polls")]
+        baileys --> auth[("auth.sqlite<br/>session keys")]
+        wa --> media[("media/<br/>files")]
+    end
+
+    baileys <-->|"linked device"| whatsapp["WhatsApp servers"]
+    whatsapp <--> phone["Your phone"]
 ```
 
-The server will be available at:
+The server is linked to your account as an extra device, the same way WhatsApp Web is. Your phone keeps working as usual. Messages the server sees are stored locally in SQLite, so the assistant can read history without asking WhatsApp each time.
 
-- Admin UI: `http://localhost:3003/admin`
-- MCP endpoint: `http://localhost:3003/mcp`
-- Media files: `http://localhost:3003/media/<filename>`
+## Quick start
 
-## DNS on hosts with `--iptables=false`
-
-On some NAS / hardened hosts (e.g. Synology with `dockerd --iptables=false`), Docker's embedded DNS proxy (`127.0.0.11`) has no iptables DNAT rules and refuses connections inside containers.
-
-Fix: copy `resolv.conf.example` to `resolv.conf` and add a volume override:
+**1. Run the server** (Docker):
 
 ```bash
-cp resolv.conf.example resolv.conf
+git clone https://github.com/loglux/whatsapp-mcp-stream.git
+cd whatsapp-mcp-stream
+docker compose up -d --build
 ```
 
-Then add to a local `docker-compose.override.yml` (not committed):
+**2. Link your WhatsApp account.** Open the admin UI at `http://localhost:3003/admin` and click **Get QR Code**. On your phone, open WhatsApp → **Settings → Linked devices → Link a device** and scan the code. The status changes to *Authenticated*. If the QR area stays blank, refresh the page and click the button again.
+
+**3. Connect an MCP client** to `http://localhost:3003/mcp`. For example, in Claude Code:
+
+```bash
+claude mcp add --transport http whatsapp http://localhost:3003/mcp
+```
+
+Other clients that support Streamable HTTP take the same URL. Clients must send `Accept: application/json, text/event-stream` on `initialize` and then reuse the returned `mcp-session-id` header.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `http://localhost:3003/mcp` | MCP (Streamable HTTP) |
+| `http://localhost:3003/admin` | Admin UI |
+| `http://localhost:3003/media/<file>` | Downloaded and uploaded media |
+| `http://localhost:3003/healthz` | Health check (used by Docker) |
+| `http://localhost:3003/api/status` | Detailed status: connection, recovery, queues |
+
+## Security
+
+There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone who can reach the port can read your chats and send messages as you.
+
+- Do not expose port 3003 to the internet directly.
+- In production, put an authenticating gateway in front of it, for example [authmcp-gateway](https://github.com/loglux/authmcp-gateway).
+- Upload endpoints can additionally require a token (see [Upload auth](#upload-auth-optional)).
+
+## MCP tools
+
+### Auth
+
+| Tool | Description |
+| --- | --- |
+| `get_qr_code` | Get the latest WhatsApp QR code as an image for linking the account. |
+| `check_auth_status` | Check whether the WhatsApp client is authenticated and ready. |
+| `logout` | Log out and clear the auth state. Chat and message history is kept. |
+| `force_resync` | Force a full WhatsApp resync: clears app state and reconnects. |
+
+### Contacts
+
+| Tool | Description |
+| --- | --- |
+| `search_contacts` | Search contacts by name or phone number. |
+| `resolve_contact` | Resolve a contact by name or phone number (best matches). |
+| `get_contact_by_id` | Get contact details by JID. |
+| `get_profile_pic` | Get the profile picture URL for a JID. |
+| `get_group_info` | Get group metadata and participants by group JID. |
+
+### Chats
+
+| Tool | Description |
+| --- | --- |
+| `list_chats` | List chats with metadata and optional last message. |
+| `list_groups` | List group chats only. |
+| `list_system_chats` | List system chats (status and protocol events). |
+| `get_chat_by_id` | Get chat metadata by JID. |
+| `get_direct_chat_by_contact_number` | Resolve a direct chat JID by phone number. |
+| `get_chat_by_contact` | Resolve a contact by name or phone number and return chat metadata. |
+| `analyze_group_overlaps` | Find members that appear across multiple groups. |
+| `find_members_without_direct_chat` | Find group members with no direct chat. |
+| `find_members_not_in_contacts` | Find group members missing from contacts. |
+| `run_group_audit` | Run the combined group audit as one operation. |
+
+### Messages
+
+| Tool | Description |
+| --- | --- |
+| `list_messages` | Get messages from a specific chat. |
+| `search_messages` | Search messages by text, optionally within one chat. |
+| `get_message_by_id` | Get a specific message by ID (`jid:id`). |
+| `get_message_context` | Get recent messages around a specific message. |
+| `get_last_interaction` | Get the most recent message for a JID. |
+| `send_message` | Send a text message to a person or group. Supports `idempotency_key`. |
+| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default). Supports `idempotency_key`. |
+| `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
+
+#### Polls
+
+`send_poll` posts a poll; `get_poll_results` reads it back.
+
+```jsonc
+// send_poll
+{
+  "recipient_jid": "120363000000000000@g.us",
+  "question": "Where do we meet on Friday?",
+  "options": ["Cinema", "Pub", "Stay home"],
+  "allow_multiple_answers": false
+}
+
+// get_poll_results: message_id comes from send_poll, list_messages or search_messages
+{ "chat_id": "120363000000000000@g.us", "message_id": "120363000000000000@g.us:3EB0…" }
+```
+
+- Votes are decrypted as they arrive and stored in the local archive, so results can be read without a live connection.
+- Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Several selections per voter are supported.
+- An optional `voter` filters by contact name or JID.
+- Anonymous polls return counts only, without voter identities.
+- Only polls and votes seen by this server are included; older history may be missing.
+
+### Media
+
+| Tool | Description |
+| --- | --- |
+| `send_media` | Send an image, video, document or audio. Accepts `media_path`, `media_url` or `media_content` (base64). Supports `idempotency_key`. |
+| `stage_media` | Save a file to the media directory and return its path, to use as `media_path` in `send_media`. Useful for URLs (the server downloads them itself) and for sending one file to several recipients. |
+| `download_media` | Download media from a message. |
+
+### Utility
+
+| Tool | Description |
+| --- | --- |
+| `ping` | Health check. |
+
+### Duplicate protection
+
+`send_message`, `send_poll` and `send_media` accept an optional `idempotency_key`: repeating a request with the same key returns the original result instead of sending again (kept for 24 hours). For `send_message` and `send_poll`, an identical send to the same chat within 45 seconds is also suppressed without a key. This protects against clients that retry on timeouts.
+
+## Admin UI and runtime settings
+
+![Admin UI](screenshots/wamcpstream.png)
+*Admin console with QR linking, status, runtime settings, chat history viewer and export.*
+
+Runtime settings are edited in the admin UI and saved to `SETTINGS_PATH` (default `MEDIA_DIR/settings.json`). Environment variables only set the initial values; saved settings take precedence.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `media_public_base_url` | — | Public base URL used to build `publicUrl` for media. |
+| `upload_enabled` | `true` | Allow uploads through the API. |
+| `upload_max_mb` | `50` | Maximum upload size. |
+| `max_files_per_upload` | `1` | Files per multipart upload. |
+| `require_upload_token` | `false` | Require a token on upload endpoints. |
+| `upload_token` | — | The upload token. |
+| `auto_download_media` | `false` | Download incoming media automatically. |
+| `auto_download_max_mb` | `50` | Skip auto-download above this size (`0` = unlimited). |
+| `auto_select_contact` | `false` | Pick a contact automatically when exactly one match exists. |
+
+## Media
+
+### Sending local files
+
+The `./files/` directory is mounted into the container at `/app/files`. Drop a file there and send it right away, no restart needed:
+
+```text
+# On the host:
+cp report.pdf ./files/
+
+# In send_media:
+media_path: /app/files/report.pdf
+```
+
+For a file on the web, pass `media_url` to `send_media` or `stage_media`; the server downloads it itself.
+
+### Upload API
+
+Multipart (recommended for large files):
+
+```bash
+curl -X POST http://localhost:3003/api/upload-multipart \
+  -F "file=@/path/to/photo.jpg"
+```
+
+Base64 JSON:
+
+```bash
+curl -X POST http://localhost:3003/api/upload \
+  -H "Content-Type: application/json" \
+  -d '{"filename": "photo.jpg", "mime_type": "image/jpeg", "data": "<base64>"}'
+```
+
+Both return `url` and, if `media_public_base_url` is set, `publicUrl`.
+
+### Upload auth (optional)
+
+If `require_upload_token` is on, send the token as `x-upload-token: <token>` or `Authorization: Bearer <token>`.
+
+## Data and persistence
+
+Everything is stored in Docker volumes, so it survives container rebuilds.
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Chats, messages, polls, contacts, groups | `<SESSION_DIR>/store.sqlite` (`DB_PATH`) | Kept on logout. |
+| Session keys | `<SESSION_DIR>/auth.sqlite` | Removed on logout; linking again needs a QR scan. |
+| Media and settings | `MEDIA_DIR` | Downloaded and uploaded files, `settings.json`. |
+| Logs | `logs/` | Rotated by size (see [Configuration](#configuration)). |
+
+### Upgrading from the multi-file auth state
+
+Older versions kept the session keys as many JSON files (`creds.json`, `pre-key-*.json`, `session-*.json`, …). On the first start after upgrading, they are copied into `auth.sqlite` automatically; no QR scan is needed.
+
+- The copy is verified before it is used. If it fails, the service keeps running on the JSON files and logs `WhatsApp auth migration to SQLite failed`.
+- A successful run logs `Migrated WhatsApp auth state from multi-file folder to SQLite`.
+- The JSON files are left untouched as a rollback. Once the service has run normally for a few days, you can delete them. Keep `auth.sqlite*` and `store.sqlite*`.
+- Do not delete `auth.sqlite` while the JSON files are still there: the next start would migrate the old, outdated keys again.
+
+### Chat history and export
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/chats?limit=50&offset=0&q=<search>` | Paginated chat list, optionally filtered by name. |
+| `GET /api/chats/:jid/messages?limit=50&offset=0` | Paginated messages for a chat, newest first. |
+| `GET /api/export/chat/:jid?include_media=true` | ZIP export of a chat as JSON, optionally with media already downloaded via `download_media` (missing media is not fetched). |
+
+The admin UI's **Chats** tab uses these endpoints.
+
+## Reliability
+
+WhatsApp connections drop from time to time, and Baileys can occasionally end up with a broken session state while the process keeps running. The service recovers on its own instead of waiting for a manual restart:
+
+- **Disconnects** (for example `428 Connection Terminated`, `503`): a watchdog reconnects with the existing session; it escalates to an internal restart if the socket does not come back in time. Credentials are cleared only on a real logout from WhatsApp.
+- **Corrupted app state** (`failed to find key … to decode mutation`, `failed to sync state from version`): first a soft resync, then an internal restart if it repeats.
+- **Health check**: `/healthz` returns `503` only when the service is stuck beyond the recovery window, so Docker restarts the container only after in-process recovery has had its chance.
+
+The timings are configurable; see [Configuration](#configuration).
+
+## Configuration
+
+Set these in `docker-compose.yml` (or a local `docker-compose.override.yml`).
+
+### Core
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `TRANSPORT` | `stdio` (`http` in Docker) | `http` (Streamable HTTP), `sse` (legacy) or `stdio`. |
+| `MCP_HTTP_ENABLE_JSON_RESPONSE` | `1` | Return JSON directly from POST `/mcp`. Set `0` for SSE-style responses. |
+| `SESSION_DIR` | `./whatsapp-sessions/baileys` | Session directory (keys and, by default, the message database). |
+| `DB_PATH` | `<SESSION_DIR>/store.sqlite` | Message database. |
+| `MEDIA_DIR` | `./media` | Media files. |
+| `SETTINGS_PATH` | `<MEDIA_DIR>/settings.json` | Runtime settings file. |
+| `FFMPEG_PATH` | system `ffmpeg` | Used to convert audio for voice messages. |
+
+### Logging
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug` or `trace`. Logs go to `logs/mcp-whatsapp.log`. |
+| `BAILEYS_LOG_LEVEL` | `silent` | Log level of the Baileys library. |
+| `LOG_MAX_SIZE_MB` | `50` | Rotate a log file when it exceeds this size. |
+| `LOG_MAX_FILES` | `5` | Rotated files to keep per log (`.1` … `.N`). |
+| `WA_EVENT_LOG` | `0` | Log a summary of every WhatsApp event (debugging, verbose). |
+| `WA_EVENT_STREAM` | `0` | Write the raw WhatsApp event stream to a file (debugging, large). |
+| `WA_EVENT_STREAM_PATH` | `/app/logs/wa-events.log` | File for the raw event stream. |
+
+### Media and uploads
+
+Initial values for the [runtime settings](#admin-ui-and-runtime-settings).
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `MEDIA_PUBLIC_BASE_URL` | — | Public base URL for media links. |
+| `UPLOAD_ENABLED` | `true` | Allow uploads. |
+| `UPLOAD_MAX_MB` | `50` | Maximum upload size. |
+| `UPLOAD_MAX_FILES` | `1` | Files per multipart upload. |
+| `REQUIRE_UPLOAD_TOKEN` | `false` | Require an upload token. |
+| `UPLOAD_TOKEN` | — | The upload token. |
+| `AUTO_DOWNLOAD_MEDIA` | `false` | Download incoming media automatically. |
+| `AUTO_DOWNLOAD_MAX_MB` | `50` | Size cap for auto-download (`0` = unlimited). |
+| `WA_AUTO_DOWNLOAD_CONCURRENCY` | `3` | Parallel auto-downloads. |
+| `WA_AUTO_DOWNLOAD_QUEUE_MAX` | `200` | Queued auto-downloads; the oldest are dropped first when full. |
+| `AUTO_SELECT_CONTACT` | `false` | Pick a contact automatically when exactly one match exists. |
+
+### Sending
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `WA_SEND_DEDUP_WINDOW_MS` | `45000` | Suppress identical sends to the same chat within this window. |
+| `WA_IDEMPOTENCY_TTL_MS` | `86400000` | How long `idempotency_key` results are kept. |
+
+### Recovery
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `WA_DISCONNECT_RECOVERY_DELAY_MS` | `30000` | Wait after a disconnect before the watchdog forces a reconnect. |
+| `WA_DISCONNECT_RECOVERY_RESTART_CODES` | `428` | Disconnect codes that escalate straight to an internal restart. |
+| `WA_SYNC_RECOVERY_COOLDOWN_MS` | `300000` | Minimum time between automatic app-state recoveries. |
+| `WA_SYNC_RECOVERY_WINDOW_MS` | `900000` | Window for counting repeated app-state failures. |
+| `WA_SYNC_SOFT_RECOVERY_LIMIT` | `2` | Soft recoveries before escalating to a restart. |
+| `WA_RESYNC_RECONNECT` | `1` | Reconnect if a forced resync does not reach the ready state. |
+| `WA_RESYNC_RECONNECT_DELAY_MS` | `15000` | Delay before that reconnect. |
+| `WA_READINESS_GRACE_MS` | `180000` | How long `/healthz` stays healthy while recovering. |
+| `WA_INITIALIZE_TIMEOUT_MS` | `120000` | Deadline for starting the WhatsApp client (`0` disables it). |
+
+### Memory
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `WA_MESSAGE_INDEX_MAX` | `20000` | In-memory message index size. |
+| `WA_MESSAGE_KEY_INDEX_MAX` | `20000` | In-memory message key index size. |
+
+## Troubleshooting
+
+**No QR code in the admin UI.** Click **Get QR Code**; the code is not loaded automatically when the page opens. If the area is still blank, wait a few seconds after the container starts, refresh the page and try again. `docker compose logs` shows whether the client started.
+
+**No connectivity on hosts with `--iptables=false`** (some NAS systems, for example ASUSTOR). Docker's embedded DNS (`127.0.0.11`) does not work in containers there. Copy `resolv.conf.example` to `resolv.conf` and mount it in a local `docker-compose.override.yml` (not committed):
 
 ```yaml
 services:
@@ -49,272 +363,28 @@ services:
 
 `docker compose up` picks up the override automatically.
 
-## Runtime Settings
+**Slow responses.** Each `/mcp` request is logged in `logs/mcp-whatsapp.log` from entry to HTTP `finish` / `close`. Use these entries to tell whether the time is spent in this server or in the gateway or client.
 
-Settings can be edited in the admin UI and are persisted to `SETTINGS_PATH` (defaults to `MEDIA_DIR/settings.json`).
+## Development
 
-## Admin UI
-
-![Admin UI](screenshots/wamcpstream.png)
-*Admin console with runtime settings, QR linking, chat history viewer, export, and status.*
-
-Supported settings:
-
-- `media_public_base_url`
-- `upload_max_mb`
-- `upload_enabled`
-- `max_files_per_upload`
-- `require_upload_token`
-- `upload_token`
-- `auto_download_media`
-- `auto_download_max_mb`
-
-## Authentication
-
-Built-in authentication is not implemented yet. In production, use a gateway that enforces auth. This project works well behind `authmcp-gateway`:
-
-```text
-https://github.com/loglux/authmcp-gateway
-```
-
-## Media Upload API
-
-Base64 JSON:
+Requires Node.js 22.
 
 ```bash
-curl -X POST http://localhost:3003/api/upload \
-  -H "Content-Type: application/json" \
-  -d {filename:photo.jpg,mime_type:image/jpeg,data:<base64>}
+npm ci
+npm run build          # TypeScript → dist/
+npm run lint           # ESLint, no warnings allowed
+npm run format:check   # Prettier
+npm test               # Vitest
 ```
 
-Multipart (recommended for large files):
-
-```bash
-curl -X POST http://localhost:3003/api/upload-multipart \
-  -F "file=@/path/to/file.jpg"
-```
-
-Both return `url` and (if configured) `publicUrl`.
-
-## Sending Local Files via send_media
-
-The `./files/` directory in the project root is bind-mounted into the container at `/app/files`. Drop any file there and reference it immediately — no container restart needed:
-
-```
-# On host:
-cp report.pdf /path/to/whatsapp-mcp-stream/files/
-
-# In send_media:
-media_path: /app/files/report.pdf
-```
-
-For a URL source, pass `media_url` directly to `send_media` or `stage_media` — the server downloads the file itself without base64.
-
-### Upload Auth (Optional)
-
-If `require_upload_token=true`, provide a token with either:
-
-- `x-upload-token: <token>`
-- `Authorization: Bearer <token>`
-
-## MCP Transport
-
-The server exposes Streamable HTTP at `/mcp`.
-
-Typical flow:
-
-1. `POST /mcp` with JSON-RPC `initialize`
-2. Use the returned `mcp-session-id` header for subsequent requests
-3. `POST /mcp` for tool calls
-
-Note: clients must send `Accept: application/json, text/event-stream` on `initialize`.
-
-## Smoke Test
-
-Quick regression smoke for MCP tools:
-
-```bash
-npm run smoke:mcp
-```
-
-Optional custom target:
+Smoke test against a running server (default `http://localhost:3003`):
 
 ```bash
 MCP_BASE_URL=http://localhost:3003 npm run smoke:mcp
 ```
 
-## MCP Tools
-
-### Auth
-
-| Tool | Description |
-| --- | --- |
-| `get_qr_code` | Get the latest WhatsApp QR code as an image for authentication. |
-| `check_auth_status` | Check if the WhatsApp client is authenticated and ready. |
-| `logout` | Logout from WhatsApp and clear the auth state. Chat and message history in `DB_PATH` is kept. |
-
-### Contacts
-
-| Tool | Description |
-| --- | --- |
-| `search_contacts` | Search contacts by name or phone number. |
-| `resolve_contact` | Resolve a contact by name or phone number (best matches). |
-| `get_contact_by_id` | Get contact details by JID. |
-| `get_profile_pic` | Get profile picture URL for a JID. |
-| `get_group_info` | Get group metadata and participants by group JID. |
-
-### Chats
-
-| Tool | Description |
-| --- | --- |
-| `list_chats` | List chats with metadata and optional last message. |
-| `get_chat_by_id` | Get chat metadata by JID. |
-| `list_groups` | List group chats only. |
-| `get_direct_chat_by_contact_number` | Resolve a direct chat JID by phone number. |
-| `get_chat_by_contact` | Resolve a contact by name or phone number and return chat metadata. |
-| `analyze_group_overlaps` | Find members that appear across multiple groups. |
-| `find_members_without_direct_chat` | Find group members with no direct chat. |
-| `find_members_not_in_contacts` | Find group members missing from contacts. |
-| `run_group_audit` | Run combined group audit as one routine operation. |
-
-### Messages
-
-| Tool | Description |
-| --- | --- |
-| `list_messages` | Get messages from a specific chat. |
-| `search_messages` | Search messages by text (optionally scoped to a chat). |
-| `get_message_by_id` | Get a specific message by ID (`jid:id`). |
-| `get_message_context` | Get recent messages around a specific message. |
-| `get_poll_results` | Read observed poll tallies, visible voter names, and an optional voter’s selection. |
-| `get_last_interaction` | Get the most recent message for a JID. |
-| `send_message` | Send a text message to a person or group. Supports optional `idempotency_key`. |
-| `send_poll` | Send a poll to a person or group (2–12 options; multiple answers allowed by default). Supports `idempotency_key`. |
-
-#### Polls
-
-`send_poll` posts a poll; `get_poll_results` reads it back.
-
-```json
-// send_poll
-{
-  "recipient_jid": "120363000000000000@g.us",
-  "question": "Where do we meet on Friday?",
-  "options": ["Cinema", "Pub", "Stay home"],
-  "allow_multiple_answers": false
-}
-
-// get_poll_results — message_id comes from send_poll, list_messages or search_messages
-{ "chat_id": "120363000000000000@g.us", "message_id": "120363000000000000@g.us:3EB0…" }
-```
-
-- Votes are decrypted as they arrive and stored in the local SQLite archive, so results can be read without a live connection.
-- Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Multiple selections per voter are supported.
-- An optional `voter` filters by contact name or JID.
-- Anonymous polls return counts only, without voter identities.
-- Only polls and votes observed by this server are included; older history may be missing.
-
-### Media
-
-| Tool | Description |
-| --- | --- |
-| `send_media` | Send media (image/video/document/audio). Accepts `media_path`, `media_url`, or `media_content` (base64). Supports optional `idempotency_key`. |
-| `stage_media` | Save a file to the server's media directory and return its local path. Use the returned `saved_path` in `send_media` (`media_path`) — avoids base64 when the source is a URL (server downloads directly), or allows sending the same file to multiple recipients without re-uploading. |
-| `download_media` | Download media from a message. |
-
-### Utility
-
-| Tool | Description |
-| --- | --- |
-| `ping` | Health check tool. |
-
-## Recovery Notes
-
-This service contains an intentional recovery workaround for Baileys/WhatsApp session-state corruption.
-
-Why it exists:
-
-- In production we observed cases where the container stayed alive and MCP still answered, but the WhatsApp session was functionally broken.
-- The most common indicators were Baileys errors like `failed to find key ... to decode mutation` and `failed to sync state from version`.
-- In that state, a manual container restart often restored service.
-
-Current behavior:
-
-- On app-state corruption signals, the service first tries a soft recovery with `forceResync()`.
-- If the same class of failure repeats within a time window, it escalates to an internal WhatsApp client restart.
-- On disconnects such as `Connection Terminated`, the service schedules a disconnect watchdog and escalates to an internal restart if the socket does not return to `open` in time.
-- The reconnect lifecycle is guarded against nested lock deadlocks, so disconnect recovery can complete without requiring a manual container restart.
-- Recent production observations show repeated socket disconnects (`428 Connection Terminated`, `503 Stream Errored`) being auto-recovered back to `open`.
-- A dedicated `/healthz` endpoint reports `503` only when the service is genuinely stuck outside the allowed recovery window.
-- Docker health checks use `/healthz`, so the container is restarted only after in-process recovery has had a chance to work.
-
-These recovery mechanisms reduce operator intervention and improve resilience against common WhatsApp/Baileys session failures.
+`make help` lists container and diagnostics shortcuts. CI runs install, build, lint, format check, tests and a Docker build on every push and pull request.
 
 ## License
 
 MIT
-
-## Persistence
-
-Chats and messages are persisted to a local SQLite database stored in the session volume.
-
-The WhatsApp auth keys live in a separate SQLite file, `<SESSION_DIR>/auth.sqlite`.
-
-### Upgrading from the multi-file auth state
-
-Older versions kept the auth keys as many JSON files (`creds.json`, `pre-key-*.json`, `session-*.json`, …) in the session directory. On the first start after upgrading, they are copied into `auth.sqlite` automatically; no QR scan is needed.
-
-- The copy is verified before it is used. If it fails, the service keeps running on the JSON files and logs `WhatsApp auth migration to SQLite failed`.
-- A successful run logs `Migrated WhatsApp auth state from multi-file folder to SQLite`.
-- The JSON files are left untouched as a rollback. Once the service has run normally for a few days, you can delete them. Keep `auth.sqlite*` and `store.sqlite*`.
-- Do not delete `auth.sqlite` while the JSON files are still there: the next start would migrate the old, outdated keys again.
-
-Environment variables:
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `DB_PATH` | `<SESSION_DIR>/store.sqlite` | SQLite database path for chats/messages persistence. Kept when the session is logged out; only auth files are removed. |
-| `WA_EVENT_LOG` | `0` | Enable detailed WhatsApp event logs. |
-| `WA_EVENT_STREAM` | `0` | Write raw Baileys event stream to a file for deep debugging. |
-| `WA_EVENT_STREAM_PATH` | `/app/logs/wa-events.log` | File path for the event stream log. |
-| `LOG_MAX_SIZE_MB` | `50` | Rotate `logs/mcp-whatsapp.log` and the event stream file when they exceed this size. |
-| `LOG_MAX_FILES` | `5` | Rotated files to keep per log (`.1` … `.N`); the oldest is deleted. |
-| `WA_RESYNC_RECONNECT` | `1` | Enable reconnect safety net after force resync. |
-| `WA_RESYNC_RECONNECT_DELAY_MS` | `15000` | Delay before reconnect after force resync (ms). |
-| `WA_SYNC_RECOVERY_COOLDOWN_MS` | `300000` | Minimum delay between automatic app-state recoveries. |
-| `WA_SYNC_RECOVERY_WINDOW_MS` | `900000` | Time window used to count repeated app-state corruption failures. |
-| `WA_SYNC_SOFT_RECOVERY_LIMIT` | `2` | Number of soft recoveries before escalating to an internal restart. |
-| `WA_READINESS_GRACE_MS` | `180000` | Grace period during recovery/disconnect before `/healthz` turns unhealthy. |
-| `WA_DISCONNECT_RECOVERY_DELAY_MS` | `30000` | How long to wait after a socket close before the disconnect watchdog forces reconnect/restart. |
-| `WA_DISCONNECT_RECOVERY_RESTART_CODES` | `428` | Comma-separated disconnect status codes that should escalate straight to an internal restart watchdog. |
-| `WA_SEND_DEDUP_WINDOW_MS` | `45000` | Suppress exact duplicate `send_message` requests to the same JID within this window. |
-| `WA_IDEMPOTENCY_TTL_MS` | `86400000` | How long completed `send_message` idempotency records are retained in SQLite for safe retries. |
-| `WA_MESSAGE_INDEX_MAX` | `20000` | Max in-memory entries for message index (`jid:id` -> raw message). |
-| `WA_MESSAGE_KEY_INDEX_MAX` | `20000` | Max in-memory entries for message key index (`id` -> raw message). |
-| `WA_INITIALIZE_TIMEOUT_MS` | `120000` | Race the WhatsApp client initialise against this deadline; set to `0` to disable. Throws on timeout so recovery can retry instead of hanging. |
-| `WA_AUTO_DOWNLOAD_CONCURRENCY` | `3` | Max parallel auto-downloads. Auto-download runs through an in-process bounded queue so a burst of inbound media cannot saturate the I/O. |
-| `WA_AUTO_DOWNLOAD_QUEUE_MAX` | `200` | Max queued auto-download jobs. Excess is dropped FIFO (oldest first) with a warning log; recent messages stay prioritised. |
-| `MCP_HTTP_ENABLE_JSON_RESPONSE` | `1` | Use direct JSON responses for Streamable HTTP POST requests by default. Set to `0` to force the older SSE-style POST response handling. |
-
-Additional transport diagnostics:
-
-- `/mcp` POST requests now log request lifecycle events in `logs/mcp-whatsapp.log`
-- this includes request entry, transport dispatch, `transport.handleRequest` completion, and HTTP `finish` / `close`
-- use these logs to determine whether latency happens before the response leaves `whatsapp-mcp-stream` or after that on the gateway/client side
-
-## Chat History API
-
-Browse stored chats and messages via:
-
-`GET /api/chats?limit=50&offset=0&q=<search>` — paginated chat list, optionally filtered by name.
-
-`GET /api/chats/:jid/messages?limit=50&offset=0` — paginated messages for a chat (newest first).
-
-Both endpoints are used by the **Chats** tab in the admin UI.
-
-## Export
-
-Export a chat (JSON + optional downloaded media) via:
-
-`GET /api/export/chat/:jid?include_media=true`
-
-If `include_media=true`, the ZIP includes files already downloaded via `download_media`. It does not fetch missing media from WhatsApp.
