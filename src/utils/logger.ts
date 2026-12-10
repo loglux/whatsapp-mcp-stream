@@ -1,6 +1,7 @@
 import { pino } from "pino";
 import fs from "fs";
 import path from "path";
+import { rotateIfLarge, rotationLimitsFromEnv } from "./log-rotation.js";
 
 // Determine if we're in a browser environment
 const isBrowser =
@@ -29,6 +30,19 @@ const fileDestination = !isBrowser
 
 // Match prior "silent fail" behaviour: never let a write error reach the app.
 fileDestination?.on?.("error", () => {});
+
+const LOG_ROTATION_CHECK_MS = 60_000;
+if (fileDestination) {
+  const limits = rotationLimitsFromEnv();
+  setInterval(() => {
+    try {
+      fileDestination.flushSync();
+      if (rotateIfLarge(logFilePath, limits)) fileDestination.reopen();
+    } catch {
+      // Silent fail — rotation is best effort and must never break logging.
+    }
+  }, LOG_ROTATION_CHECK_MS).unref();
+}
 
 const browserDestination = {
   write: (msg: string) => {

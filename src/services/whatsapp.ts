@@ -29,6 +29,7 @@ import { JidResolver } from "./jid-resolver.js";
 import { RecoveryManager } from "./recovery-manager.js";
 import { withTimeout } from "../utils/with-timeout.js";
 import { clearAuthState } from "../utils/auth-state-dir.js";
+import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
 import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
@@ -73,6 +74,8 @@ export class WhatsAppService {
   private readonly eventStreamPath =
     process.env.WA_EVENT_STREAM_PATH || "/app/wa-events.log";
   private eventStreamWriter: fs.WriteStream | null = null;
+  private eventStreamBytes = 0;
+  private readonly logRotation = rotationLimitsFromEnv();
   private groupAudit: GroupAuditEngine;
   private idempotency: IdempotencyManager;
   private jidResolver: JidResolver;
@@ -397,9 +400,7 @@ export class WhatsAppService {
 
       if (this.eventStreamEnabled) {
         try {
-          this.eventStreamWriter = fs.createWriteStream(this.eventStreamPath, {
-            flags: "a",
-          });
+          this.openEventStream();
           log.info(
             { path: this.eventStreamPath },
             "WhatsApp event stream capture enabled",
@@ -1000,9 +1001,28 @@ export class WhatsAppService {
           return value;
         },
       );
-      this.eventStreamWriter.write(`${line}\n`);
+      const chunk = `${line}\n`;
+      this.eventStreamWriter.write(chunk);
+      this.eventStreamBytes += Buffer.byteLength(chunk);
+      if (this.eventStreamBytes > this.logRotation.maxBytes) {
+        const previous = this.eventStreamWriter;
+        rotateFile(this.eventStreamPath, this.logRotation.maxFiles);
+        this.openEventStream();
+        previous.end();
+      }
     } catch (err) {
       log.warn({ err, event }, "Failed to write WhatsApp event stream");
+    }
+  }
+
+  private openEventStream(): void {
+    this.eventStreamWriter = fs.createWriteStream(this.eventStreamPath, {
+      flags: "a",
+    });
+    try {
+      this.eventStreamBytes = fs.statSync(this.eventStreamPath).size;
+    } catch {
+      this.eventStreamBytes = 0;
     }
   }
 

@@ -239,6 +239,8 @@ Environment variables:
 | `WA_EVENT_LOG` | `0` | Enable detailed WhatsApp event logs. |
 | `WA_EVENT_STREAM` | `0` | Write raw Baileys event stream to a file for deep debugging. |
 | `WA_EVENT_STREAM_PATH` | `/app/logs/wa-events.log` | File path for the event stream log. |
+| `LOG_MAX_SIZE_MB` | `50` | Rotate `logs/mcp-whatsapp.log` and the event stream file when they exceed this size. |
+| `LOG_MAX_FILES` | `5` | Rotated files to keep per log (`.1` … `.N`); the oldest is deleted. |
 | `WA_RESYNC_RECONNECT` | `1` | Enable reconnect safety net after force resync. |
 | `WA_RESYNC_RECONNECT_DELAY_MS` | `15000` | Delay before reconnect after force resync (ms). |
 | `WA_SYNC_RECOVERY_COOLDOWN_MS` | `300000` | Minimum delay between automatic app-state recoveries. |
