@@ -82,37 +82,77 @@ describe("MessageIndexStore add / getById / getByKeyId", () => {
 });
 
 describe("MessageIndexStore getByKey", () => {
-  it("returns a message only when fromMe matches the key", () => {
+  const sent = {
+    key: { remoteJid: "111@s.whatsapp.net", id: "OWN", fromMe: true },
+    message: { conversation: "mine" },
+  };
+  const received = fakeMsg("222@lid", "THEIRS");
+
+  function seeded() {
     const store = new MessageIndexStore();
-    const sent = {
-      key: { remoteJid: "a@s", id: "OWN", fromMe: true },
-      message: { conversation: "mine" },
-    };
-    const received = fakeMsg("b@s", "THEIRS");
     store.add(sent);
     store.add(received);
+    return store;
+  }
 
-    expect(store.getByKey({ remoteJid: "a@s", id: "OWN", fromMe: true })).toBe(
-      sent,
-    );
+  it("returns a message only when chat and fromMe match the key", () => {
+    const store = seeded();
     expect(
-      store.getByKey({ remoteJid: "a@s", id: "OWN", fromMe: false }),
+      store.getByKey(
+        { remoteJid: "111@s.whatsapp.net", id: "OWN", fromMe: true },
+        ["111@s.whatsapp.net"],
+      ),
+    ).toBe(sent);
+    expect(
+      store.getByKey({ remoteJid: "222@lid", id: "THEIRS", fromMe: false }, [
+        "222@lid",
+      ]),
+    ).toBe(received);
+  });
+
+  it("rejects a fromMe mismatch", () => {
+    const store = seeded();
+    expect(
+      store.getByKey(
+        { remoteJid: "111@s.whatsapp.net", id: "OWN", fromMe: false },
+        ["111@s.whatsapp.net"],
+      ),
     ).toBeUndefined();
     expect(
-      store.getByKey({ remoteJid: "b@s", id: "THEIRS", fromMe: false }),
-    ).toBe(received);
-    expect(
-      store.getByKey({ remoteJid: "b@s", id: "THEIRS", fromMe: true }),
+      store.getByKey({ remoteJid: "222@lid", id: "THEIRS", fromMe: true }, [
+        "222@lid",
+      ]),
     ).toBeUndefined();
   });
 
+  it("does not return a message with the same id from another chat", () => {
+    const store = seeded();
+    expect(
+      store.getByKey({ remoteJid: "999@lid", id: "OWN", fromMe: true }, [
+        "999@lid",
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("finds a message stored under the PN when the key comes as its LID alias", () => {
+    const store = seeded();
+    expect(
+      store.getByKey({ remoteJid: "333@lid", id: "OWN", fromMe: true }, [
+        "333@lid",
+        "111@s.whatsapp.net",
+      ]),
+    ).toBe(sent);
+  });
+
   it("treats missing fromMe as false and ignores keys without id", () => {
-    const store = new MessageIndexStore();
-    const received = fakeMsg("b@s", "X");
-    store.add(received);
-    expect(store.getByKey({ remoteJid: "b@s", id: "X" })).toBe(received);
-    expect(store.getByKey({ remoteJid: "b@s" })).toBeUndefined();
-    expect(store.getByKey(undefined)).toBeUndefined();
+    const store = seeded();
+    expect(
+      store.getByKey({ remoteJid: "222@lid", id: "THEIRS" }, ["222@lid"]),
+    ).toBe(received);
+    expect(
+      store.getByKey({ remoteJid: "222@lid" }, ["222@lid"]),
+    ).toBeUndefined();
+    expect(store.getByKey(undefined, [])).toBeUndefined();
   });
 });
 

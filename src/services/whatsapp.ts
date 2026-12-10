@@ -259,6 +259,18 @@ export class WhatsAppService {
     this.jidResolver.storeLidMappingFromKey(msg?.key);
   }
 
+  private chatJidsForKey(key: any): string[] {
+    const jids = new Set<string>();
+    for (const raw of [key?.remoteJid, key?.remoteJidAlt]) {
+      if (typeof raw !== "string" || !raw) continue;
+      jids.add(raw);
+      for (const related of this.jidResolver.getRelatedJids(raw)) {
+        jids.add(related);
+      }
+    }
+    return Array.from(jids);
+  }
+
   executeIdempotentOperation<T>(
     operation: string,
     requestFingerprint: string,
@@ -319,9 +331,23 @@ export class WhatsAppService {
 
     this.initializing = (async () => {
       log.info("Initializing WhatsApp client");
-      await this.client.initialize(
-        async (key: any) => this.messageIndexStore.getByKey(key)?.message,
-      );
+      await this.client.initialize(async (key: any) => {
+        const chatJids = this.chatJidsForKey(key);
+        const found = this.messageIndexStore.getByKey(key, chatJids);
+        log.info(
+          {
+            remoteJid: key?.remoteJid,
+            remoteJidAlt: key?.remoteJidAlt,
+            id: key?.id,
+            fromMe: key?.fromMe,
+            chatJids,
+            found: Boolean(found),
+            matchedJid: found?.key?.remoteJid,
+          },
+          "getMessage lookup",
+        );
+        return found?.message;
+      });
 
       const sock = this.client.getSocket();
       log.info("WhatsApp client initialized; wiring socket events");

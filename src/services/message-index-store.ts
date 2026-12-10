@@ -75,16 +75,22 @@ export class MessageIndexStore {
   }
 
   /**
-   * Lookup for Baileys' getMessage hook. Requires `fromMe` to match the key:
-   * returning a received message for a `fromMe: true` key would let a retry
-   * receipt make us re-send someone else's message as our own (GHSA-mchp-4q3r-rw7m).
+   * Lookup for Baileys' getMessage hook: exact `chat:id` match, as Baileys
+   * documents, with `fromMe` required to match the key. Returning a received
+   * message for a `fromMe: true` key would let a retry receipt make us re-send
+   * someone else's message as our own (GHSA-mchp-4q3r-rw7m).
+   * `chatJids` are the accepted forms of the key's chat (LID and PN aliases),
+   * because Baileys does not retry the alternate form for retry resends.
    */
-  getByKey(key: any): any | undefined {
+  getByKey(key: any, chatJids: string[]): any | undefined {
     if (!key?.id) return undefined;
-    const cached = this.messageKeyIndex.get(key.id);
-    if (!cached) return undefined;
-    if (Boolean(cached.key?.fromMe) !== Boolean(key.fromMe)) return undefined;
-    return cached;
+    for (const jid of chatJids) {
+      const cached = this.messageIndex.get(`${jid}:${key.id}`);
+      if (cached && Boolean(cached.key?.fromMe) === Boolean(key.fromMe)) {
+        return cached;
+      }
+    }
+    return undefined;
   }
 
   /** Merge-in-place update keyed by canonical `${remoteJid}:${id}`. Returns the merged value or undefined if the id was not indexed. */
