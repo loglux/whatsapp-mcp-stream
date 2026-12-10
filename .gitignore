@@ -22,3 +22,6 @@ docker-compose.override.yml
 # User files for send_media (drop PDFs etc here)
 files/*
 !files/.gitkeep
+
+# Session backups from `make backup-session` (contain auth keys)
+session-*.tar.gz
