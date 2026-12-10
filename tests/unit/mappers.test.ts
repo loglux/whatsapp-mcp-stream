@@ -167,6 +167,95 @@ describe("mapMessage", () => {
     expect(result.body).toBe("hi");
     expect(result.type).toBe("conversation");
   });
+
+  it("skips messageContextInfo and senderKeyDistributionMessage when picking the type", () => {
+    const withContext = mapMessage(
+      {
+        key: { remoteJid: "x", id: "y" },
+        message: { messageContextInfo: {}, conversation: "hello" },
+      },
+      serializer,
+    );
+    expect(withContext.type).toBe("conversation");
+    expect(withContext.body).toBe("hello");
+
+    const groupImage = mapMessage(
+      {
+        key: { remoteJid: "g@g.us", id: "y" },
+        message: {
+          senderKeyDistributionMessage: { groupId: "g@g.us" },
+          imageMessage: { caption: "pic" },
+          messageContextInfo: {},
+        },
+      },
+      serializer,
+    );
+    expect(groupImage.type).toBe("imageMessage");
+    expect(groupImage.hasMedia).toBe(true);
+    expect(groupImage.body).toBe("pic");
+  });
+
+  it("unwraps ephemeral, view-once and edited messages", () => {
+    const ephemeral = mapMessage(
+      {
+        key: { remoteJid: "x", id: "y" },
+        message: {
+          ephemeralMessage: {
+            message: { extendedTextMessage: { text: "disappearing" } },
+          },
+        },
+      },
+      serializer,
+    );
+    expect(ephemeral.type).toBe("extendedTextMessage");
+    expect(ephemeral.body).toBe("disappearing");
+
+    const viewOnce = mapMessage(
+      {
+        key: { remoteJid: "x", id: "y" },
+        message: {
+          viewOnceMessageV2: {
+            message: { imageMessage: { caption: "once" } },
+          },
+        },
+      },
+      serializer,
+    );
+    expect(viewOnce.type).toBe("imageMessage");
+    expect(viewOnce.hasMedia).toBe(true);
+    expect(viewOnce.body).toBe("once");
+
+    const documentWithCaption = mapMessage(
+      {
+        key: { remoteJid: "x", id: "y" },
+        message: {
+          documentWithCaptionMessage: {
+            message: { documentMessage: { caption: "report.pdf" } },
+          },
+        },
+      },
+      serializer,
+    );
+    expect(documentWithCaption.type).toBe("documentMessage");
+    expect(documentWithCaption.hasMedia).toBe(true);
+  });
+
+  it("keeps the service key when a message has no real content", () => {
+    const keyOnly = mapMessage(
+      {
+        key: { remoteJid: "g@g.us", id: "y" },
+        message: { senderKeyDistributionMessage: { groupId: "g@g.us" } },
+      },
+      serializer,
+    );
+    expect(keyOnly.type).toBe("senderKeyDistributionMessage");
+    expect(
+      mapMessage(
+        { key: { remoteJid: "x", id: "y" }, message: null },
+        serializer,
+      ).type,
+    ).toBe("unknown");
+  });
 });
 
 describe("mapStoredMessage", () => {

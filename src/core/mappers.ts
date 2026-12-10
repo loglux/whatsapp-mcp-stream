@@ -1,3 +1,5 @@
+import { getContentType, normalizeMessageContent } from "baileys";
+
 import { StoredMessage } from "../storage/message-store.js";
 import { SimpleContact, SimpleMessage } from "./types.js";
 
@@ -43,7 +45,10 @@ export function mapMessage(
         ? rawTs.toNumber()
         : Number(rawTs || 0);
   const timestamp = tsValue * 1000;
-  const message = msg?.message || {};
+  // Unwrap ephemeral / view-once / edited / document-with-caption wrappers,
+  // and skip messageContextInfo and senderKeyDistributionMessage, which
+  // WhatsApp often puts before the real content.
+  const message = normalizeMessageContent(msg?.message) || {};
   const body = extractText(message);
   const hasMedia = Boolean(
     message.imageMessage ||
@@ -52,6 +57,7 @@ export function mapMessage(
       message.documentMessage ||
       message.stickerMessage,
   );
+  const type = getContentType(message) || Object.keys(message)[0] || "unknown";
 
   return {
     id,
@@ -63,7 +69,7 @@ export function mapMessage(
     timestamp,
     fromMe,
     hasMedia,
-    type: Object.keys(message)[0] || "unknown",
+    type,
   };
 }
 
