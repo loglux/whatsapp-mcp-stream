@@ -231,6 +231,17 @@ MIT
 
 Chats and messages are persisted to a local SQLite database stored in the session volume.
 
+The WhatsApp auth keys live in a separate SQLite file, `<SESSION_DIR>/auth.sqlite`.
+
+### Upgrading from the multi-file auth state
+
+Older versions kept the auth keys as many JSON files (`creds.json`, `pre-key-*.json`, `session-*.json`, …) in the session directory. On the first start after upgrading, they are copied into `auth.sqlite` automatically; no QR scan is needed.
+
+- The copy is verified before it is used. If it fails, the service keeps running on the JSON files and logs `WhatsApp auth migration to SQLite failed`.
+- A successful run logs `Migrated WhatsApp auth state from multi-file folder to SQLite`.
+- The JSON files are left untouched as a rollback. Once the service has run normally for a few days, you can delete them. Keep `auth.sqlite*` and `store.sqlite*`.
+- Do not delete `auth.sqlite` while the JSON files are still there: the next start would migrate the old, outdated keys again.
+
 Environment variables:
 
 | Variable | Default | Description |
