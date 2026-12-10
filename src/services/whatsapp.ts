@@ -1525,6 +1525,76 @@ export class WhatsAppService {
     }
   }
 
+  async sendPoll(
+    jid: string,
+    question: string,
+    options: string[],
+    settings?: {
+      allowMultipleAnswers?: boolean;
+      idempotencyKey?: string | null;
+    },
+  ): Promise<any> {
+    const socket = this.getSocket();
+    const normalized = this.jidResolver.resolveLookupJid(jid);
+    const allowMultiple = settings?.allowMultipleAnswers ?? true;
+    // Dedup and idempotency work on a text fingerprint of the whole poll.
+    const fingerprintText = [
+      "poll",
+      question,
+      ...options,
+      allowMultiple ? "multi" : "single",
+    ].join("\n");
+    const idempotencyKey = settings?.idempotencyKey?.trim() || null;
+    const requestFingerprint = this.idempotency.buildRequestFingerprint(
+      normalized,
+      fingerprintText,
+    );
+    if (idempotencyKey) {
+      const stored = this.idempotency.getStoredIdempotentResult(
+        "send_poll",
+        idempotencyKey,
+        requestFingerprint,
+      );
+      if (stored) return stored;
+    }
+    const duplicate = this.idempotency.getRecentSendResult(
+      normalized,
+      fingerprintText,
+    );
+    if (duplicate) {
+      log.warn(
+        { jid: normalized, messageId: duplicate.__originalMessageId },
+        "Suppressed duplicate WhatsApp poll send request",
+      );
+      return duplicate;
+    }
+    const result = await this.idempotency.executeSendWithDedup(
+      idempotencyKey ||
+        this.idempotency.buildSendDedupKey(normalized, fingerprintText),
+      normalized,
+      fingerprintText,
+      () =>
+        socket.sendMessage(normalized, {
+          poll: {
+            name: question,
+            values: options,
+            // Baileys: 0 lets voters pick any number of options, 1 only one.
+            selectableCount: allowMultiple ? 0 : 1,
+          },
+        }),
+    );
+    if (idempotencyKey) {
+      this.idempotency.persistIdempotentResult(
+        "send_poll",
+        idempotencyKey,
+        normalized,
+        requestFingerprint,
+        result,
+      );
+    }
+    return result;
+  }
+
   async sendMessage(jid: string, message: string): Promise<any> {
     return this.sendMessageWithOptions(jid, message);
   }

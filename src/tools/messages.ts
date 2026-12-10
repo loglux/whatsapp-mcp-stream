@@ -411,5 +411,102 @@ export function registerMessageTools(
     },
   );
 
+  server.tool(
+    "send_poll",
+    "Send a WhatsApp poll to a person or group. Voters can pick one option or, if allow_multiple_answers is true (default), several.",
+    {
+      recipient_jid: z
+        .string()
+        .describe(
+          "The recipient JID (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      question: z.string().trim().min(1).max(255).describe("The poll question"),
+      options: z
+        .array(z.string().trim().min(1).max(100))
+        .min(2)
+        .max(12)
+        .refine(
+          (values) =>
+            new Set(values.map((value) => value.toLowerCase())).size ===
+            values.length,
+          { message: "Poll options must be unique" },
+        )
+        .describe("Answer options, 2 to 12, each unique"),
+      allow_multiple_answers: z
+        .boolean()
+        .optional()
+        .default(true)
+        .describe("Let voters select more than one option"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe(
+          "Optional idempotency key. Repeating the same request with the same key returns the original result instead of sending again.",
+        ),
+    },
+    async ({
+      recipient_jid,
+      question,
+      options,
+      allow_multiple_answers,
+      idempotency_key,
+    }): Promise<CallToolResult> => {
+      try {
+        log.info(
+          {
+            recipient_jid,
+            question: question.slice(0, 120),
+            optionCount: options.length,
+            allowMultipleAnswers: allow_multiple_answers,
+            hasIdempotencyKey: Boolean(idempotency_key),
+          },
+          "send_poll tool invoked",
+        );
+        const sent = await whatsappService.sendPoll(
+          recipient_jid,
+          question,
+          options,
+          {
+            allowMultipleAnswers: allow_multiple_answers,
+            idempotencyKey: idempotency_key,
+          },
+        );
+        const messageId =
+          sent?.key?.remoteJid && sent?.key?.id
+            ? `${sent.key.remoteJid}:${sent.key.id}`
+            : "unknown";
+        const result = {
+          success: true,
+          message: "Poll sent successfully.",
+          messageId,
+          timestamp: Number(sent?.messageTimestamp || Date.now() / 1000),
+          deduplicated: Boolean(sent?.__deduplicated),
+          idempotencyKey: idempotency_key || null,
+        };
+        log.info(
+          { recipient_jid, messageId, deduplicated: result.deduplicated },
+          "send_poll tool completed",
+        );
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error({ err: error, recipient_jid }, "send_poll tool failed");
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error sending poll to ${recipient_jid}: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
   log.info("Message tools registered.");
 }

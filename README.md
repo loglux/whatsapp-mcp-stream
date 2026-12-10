@@ -186,6 +186,7 @@ MCP_BASE_URL=http://localhost:3003 npm run smoke:mcp
 | `get_message_context` | Get recent messages around a specific message. |
 | `get_last_interaction` | Get the most recent message for a JID. |
 | `send_message` | Send a text message to a person or group. Supports optional `idempotency_key`. |
+| `send_poll` | Send a poll to a person or group (2–12 options; multiple answers allowed by default). Supports `idempotency_key`. |
 
 ### Media
 
