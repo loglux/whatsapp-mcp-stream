@@ -1,5 +1,6 @@
 import { getContentType, normalizeMessageContent } from "baileys";
 
+import { getPollCreation } from "./poll-message.js";
 import { StoredMessage } from "../storage/message-store.js";
 import { SimpleContact, SimpleMessage } from "./types.js";
 
@@ -49,7 +50,8 @@ export function mapMessage(
   // and skip messageContextInfo and senderKeyDistributionMessage, which
   // WhatsApp often puts before the real content.
   const message = normalizeMessageContent(msg?.message) || {};
-  const body = extractText(message);
+  const poll = getPollCreation(message);
+  const body = poll?.name || extractText(message);
   const hasMedia = Boolean(
     message.imageMessage ||
       message.videoMessage ||
@@ -69,7 +71,7 @@ export function mapMessage(
     timestamp,
     fromMe,
     hasMedia,
-    type,
+    type: poll ? "pollCreationMessage" : type,
   };
 }
 
