@@ -239,3 +239,63 @@ describe("StorageWriter.persistGroupMetadata", () => {
     expect(store.upsertGroupMeta).not.toHaveBeenCalled();
   });
 });
+
+describe("StorageWriter.mergeGroupMetadataUpdate", () => {
+  const stored: StoredGroupMeta = {
+    jid: "g@g.us",
+    subject: "Old name",
+    owner: "owner@s.whatsapp.net",
+    subject_owner: null,
+    size: 4,
+    creation: 100,
+    desc: "about",
+    updated_at: 1,
+  };
+
+  function withStored(meta: StoredGroupMeta | null) {
+    const store = mockStore();
+    (store.service as any).getGroupMeta = vi.fn(() => meta);
+    return { store, writer: buildWriter(store.service) };
+  }
+
+  it("keeps the stored subject when the update changes another field", () => {
+    const { store, writer } = withStored(stored);
+    writer.mergeGroupMetadataUpdate({ id: "g@g.us", announce: true });
+    expect(store.upsertGroupMeta.mock.calls[0][0]).toMatchObject({
+      jid: "g@g.us",
+      subject: "Old name",
+      owner: "owner@s.whatsapp.net",
+      size: 4,
+      desc: "about",
+    });
+    expect(store.replaceGroupParticipants).not.toHaveBeenCalled();
+  });
+
+  it("applies a renamed subject", () => {
+    const { store, writer } = withStored(stored);
+    writer.mergeGroupMetadataUpdate({
+      id: "g@g.us",
+      subject: "New name",
+      size: undefined,
+    });
+    expect(store.upsertGroupMeta.mock.calls[0][0]).toMatchObject({
+      subject: "New name",
+      size: 4,
+    });
+  });
+
+  it("stores a group it has not seen before", () => {
+    const { store, writer } = withStored(null);
+    writer.mergeGroupMetadataUpdate({ id: "n@g.us", subject: "Fresh" });
+    expect(store.upsertGroupMeta.mock.calls[0][0]).toMatchObject({
+      jid: "n@g.us",
+      subject: "Fresh",
+    });
+  });
+
+  it("ignores updates without an id", () => {
+    const { store, writer } = withStored(stored);
+    writer.mergeGroupMetadataUpdate({ subject: "x" });
+    expect(store.upsertGroupMeta).not.toHaveBeenCalled();
+  });
+});

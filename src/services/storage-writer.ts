@@ -95,6 +95,27 @@ export class StorageWriter {
     store.upsertContact(record);
   }
 
+  /** Applies a partial `groups.update` payload on top of the stored metadata. */
+  mergeGroupMetadataUpdate(update: any): void {
+    const store = this.deps.storeService;
+    const jid = update?.id;
+    if (!store || !jid) return;
+    const existing = store.getGroupMeta(jid);
+    const changed = Object.fromEntries(
+      Object.entries(update).filter(([, value]) => value !== undefined),
+    );
+    this.persistGroupMetadata({
+      subject: existing?.subject,
+      owner: existing?.owner,
+      subjectOwner: existing?.subject_owner,
+      size: existing?.size,
+      creation: existing?.creation,
+      desc: existing?.desc,
+      ...changed,
+      id: jid,
+    });
+  }
+
   persistGroupMetadata(metadata: any): void {
     const store = this.deps.storeService;
     if (!store || !metadata) return;
