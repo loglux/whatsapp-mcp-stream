@@ -937,7 +937,7 @@ export class WhatsAppService {
     if (this.eventStreamWriter) {
       try {
         this.eventStreamWriter.end();
-      } catch (_error) {
+      } catch {
         // ignore
       }
       this.eventStreamWriter = null;
@@ -1452,7 +1452,7 @@ export class WhatsAppService {
       const normalized = this.jidResolver.resolveLookupJid(jid);
       const url = await socket.profilePictureUrl(normalized, "image");
       return url || null;
-    } catch (_error) {
+    } catch {
       return null;
     }
   }

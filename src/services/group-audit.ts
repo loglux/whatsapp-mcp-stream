@@ -101,7 +101,7 @@ export class GroupAuditEngine {
     groupLimit: number,
     refresh: boolean,
   ): Promise<AuditMatrix> {
-    let groups: SimpleChat[] = [];
+    let groups: SimpleChat[];
     try {
       groups = await this.deps.listGroups(groupLimit, false);
     } catch (error) {
@@ -124,7 +124,7 @@ export class GroupAuditEngine {
     for (const group of groups) {
       const groupId = String(group.id || "").trim();
       if (!groupId.endsWith("@g.us")) continue;
-      let participants: string[] = [];
+      let participants: string[];
       try {
         participants = await this.getGroupParticipantJids(groupId, refresh);
       } catch (error) {
