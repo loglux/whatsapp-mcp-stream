@@ -152,6 +152,8 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 
 `send_poll` posts a poll; `get_poll_results` reads it back.
 
+![A poll in a group chat and what get_poll_results returns for it](screenshots/polls.svg)
+
 ```jsonc
 // send_poll
 {
