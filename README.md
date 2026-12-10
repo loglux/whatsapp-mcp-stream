@@ -145,7 +145,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `get_message_context` | Get recent messages around a specific message. |
 | `get_last_interaction` | Get the most recent message for a JID. |
 | `send_message` | Send a text message to a person or group. Supports `idempotency_key`. |
-| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `anonymous`). Supports `idempotency_key`. |
+| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `anonymous` and `allow_add_option`). Supports `idempotency_key`. |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
 #### Polls
@@ -161,7 +161,8 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
   "question": "Where do we meet on Friday?",
   "options": ["Cinema", "Pub", "Stay home"],
   "allow_multiple_answers": false,
-  "anonymous": false
+  "anonymous": false,
+  "allow_add_option": false
 }
 
 // get_poll_results: message_id comes from send_poll, list_messages or search_messages
@@ -172,6 +173,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 - Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Several selections per voter are supported.
 - An optional `voter` filters by contact name or JID.
 - `anonymous: true` hides who voted for what in WhatsApp. This hides names in the apps; votes are still sent by each participant. For anonymous polls `get_poll_results` returns counts only, without voter identities.
+- `allow_add_option: true` lets participants add their own options. Added options appear in `get_poll_results` with `"added": true` and their votes are counted.
 - Only polls and votes seen by this server are included; older history may be missing.
 
 ### Media

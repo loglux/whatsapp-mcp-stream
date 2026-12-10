@@ -102,6 +102,15 @@ export interface StoredPoll {
   revision_ms: number;
 }
 
+export interface StoredPollAddedOption {
+  chat_jid: string;
+  poll_id: string;
+  option_hash: string;
+  option_name: string;
+  added_by: string | null;
+  added_at_ms: number;
+}
+
 export interface StoredPollVote {
   chat_jid: string;
   poll_id: string;
@@ -168,6 +177,16 @@ export class MessageStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_polls_message ON polls(message_id);
+
+      CREATE TABLE IF NOT EXISTS poll_added_options (
+        chat_jid TEXT NOT NULL,
+        poll_id TEXT NOT NULL,
+        option_hash TEXT NOT NULL,
+        option_name TEXT NOT NULL,
+        added_by TEXT,
+        added_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (chat_jid, poll_id, option_hash)
+      );
 
       CREATE TABLE IF NOT EXISTS media (
         message_id TEXT PRIMARY KEY,
@@ -343,6 +362,17 @@ export class MessageStore {
     })();
   }
 
+  // Kept apart from polls.options_json, which a re-sent poll definition overwrites.
+  addPollOption(option: StoredPollAddedOption): void {
+    this.db
+      .prepare(
+        `INSERT INTO poll_added_options (chat_jid, poll_id, option_hash, option_name, added_by, added_at_ms)
+       VALUES (@chat_jid, @poll_id, @option_hash, @option_name, @added_by, @added_at_ms)
+       ON CONFLICT(chat_jid, poll_id, option_hash) DO NOTHING`,
+      )
+      .run(option);
+  }
+
   readPoll(chatJids: string[], pollId: string) {
     const chats = chatJids.map(() => "?").join(", ");
     const where = `chat_jid IN (${chats}) AND poll_id = ?`;
@@ -359,10 +389,16 @@ export class MessageStore {
         `SELECT * FROM poll_votes WHERE ${where} ORDER BY timestamp_ms DESC, event_id DESC`,
       )
       .all(...chatJids, pollId) as StoredPollVote[];
+    const addedOptions = this.db
+      .prepare(
+        `SELECT * FROM poll_added_options WHERE ${where} ORDER BY added_at_ms, option_hash`,
+      )
+      .all(...chatJids, pollId) as StoredPollAddedOption[];
     return {
       ...definition,
       anonymous: polls.some((poll) => poll.anonymous),
       votes,
+      addedOptions,
     };
   }
 

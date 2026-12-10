@@ -321,6 +321,67 @@ it("preserves separate voters when Baileys combines updates for one poll", async
   );
 });
 
+it("adds options that participants append to the poll", async () => {
+  const events = await start();
+  events.emit("messages.upsert", { messages: [poll()], type: "notify" });
+
+  const addOption = (optionName: string, id: string, ivByte: number) => {
+    const encIv = Buffer.alloc(12, ivByte);
+    const encPayload = messageSecretCrypto.encryptAddon(
+      proto.Message.encode({
+        pollAddOptionMessage: {
+          pollCreationMessageKey: parent,
+          addOption: { optionName },
+        },
+      }).finish(),
+      secret,
+      encIv,
+      parent.id,
+      { originalSender: creator, addonSender: alice },
+      "Poll Add Option",
+    );
+    events.emit("messages.upsert", {
+      type: "notify",
+      messages: [
+        {
+          key: { remoteJid: group, participant: alice, fromMe: false, id },
+          messageTimestamp: (sent + 50) / 1000,
+          message: {
+            secretEncryptedMessage: {
+              targetMessageKey: parent,
+              encIv,
+              encPayload,
+              secretEncType: 5,
+            },
+          },
+        },
+      ],
+    });
+  };
+  addOption("Später", "add-1", 3);
+  addOption("Dabei", "add-dup", 4);
+
+  events.emit("messages.update", [
+    {
+      key: parent,
+      update: { pollUpdates: [vote(bob, "bob-vote", 60, ["Später"])] },
+    },
+  ]);
+
+  await vi.waitFor(() =>
+    expect(service.getPollResults(group, "POLL")).toMatchObject({
+      distinctVoters: 1,
+      unmatchedSelections: 0,
+      options: [
+        { name: "Dabei", count: 0 },
+        { name: "Fehlt", count: 0 },
+        { name: "Später", added: true, count: 1, voters: [{ id: bob }] },
+      ],
+    }),
+  );
+  expect(service.getPollResults(group, "POLL")?.options).toHaveLength(3);
+});
+
 it("exposes the read-only poll tool and discovers new polls with zero votes", async () => {
   const events = await start();
   events.emit("messages.upsert", { messages: [poll()], type: "notify" });
