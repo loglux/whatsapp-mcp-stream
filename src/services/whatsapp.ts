@@ -276,6 +276,21 @@ export class WhatsAppService {
     }
   }
 
+  // Group subjects are otherwise only stored when get_group_info is called,
+  // which left list_groups / list_chats showing bare group JIDs.
+  private async syncGroupMetadata(sock: any): Promise<void> {
+    try {
+      const groups = await sock.groupFetchAllParticipating();
+      const list = Object.values(groups || {});
+      for (const group of list) {
+        this.storage.persistGroupMetadata(group);
+      }
+      log.info({ groups: list.length }, "Synced WhatsApp group metadata");
+    } catch (err) {
+      log.warn({ err }, "Failed to sync WhatsApp group metadata");
+    }
+  }
+
   private chatJidsForKey(key: any): string[] {
     const jids = new Set<string>();
     for (const raw of [key?.remoteJid, key?.remoteJidAlt]) {
@@ -452,6 +467,7 @@ export class WhatsAppService {
           }
           this.recovery.markConnectionOpen();
           log.info("WhatsApp connection opened.");
+          void this.syncGroupMetadata(sock);
           this.sync.scheduleWarmup(() => this.forceResync());
         }
 
@@ -534,6 +550,18 @@ export class WhatsAppService {
             });
           }
           this.autoDownload.maybeProcess(msg);
+        }
+      });
+
+      sock.ev.on("groups.upsert", (groups: any[]) => {
+        for (const group of groups || []) {
+          this.storage.persistGroupMetadata(group);
+        }
+      });
+
+      sock.ev.on("groups.update", (updates: any[]) => {
+        for (const update of updates || []) {
+          this.storage.mergeGroupMetadataUpdate(update);
         }
       });
 
