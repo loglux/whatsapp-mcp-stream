@@ -418,6 +418,11 @@ export class WhatsAppService {
           .catch(() =>
             log.warn("Failed to recover buffered WhatsApp poll votes"),
           );
+        void this.pollArchive
+          .recoverAddedOptions(messages, sock, getCachedMessage)
+          .catch((err) =>
+            log.warn({ err }, "Failed to read added WhatsApp poll options"),
+          );
       };
       log.info("WhatsApp client initialized; wiring socket events");
       log.info(
@@ -1584,6 +1589,7 @@ export class WhatsAppService {
     settings?: {
       allowMultipleAnswers?: boolean;
       anonymous?: boolean;
+      allowAddOption?: boolean;
       idempotencyKey?: string | null;
     },
   ): Promise<any> {
@@ -1594,6 +1600,7 @@ export class WhatsAppService {
       options,
       allowMultipleAnswers: settings?.allowMultipleAnswers ?? true,
       anonymous: settings?.anonymous ?? false,
+      allowAddOption: settings?.allowAddOption ?? false,
     };
     // Dedup and idempotency work on a text fingerprint of the whole poll.
     const fingerprintText = [
@@ -1602,6 +1609,7 @@ export class WhatsAppService {
       ...options,
       spec.allowMultipleAnswers ? "multi" : "single",
       spec.anonymous ? "anonymous" : "named",
+      spec.allowAddOption ? "open" : "closed",
     ].join("\n");
     const idempotencyKey = settings?.idempotencyKey?.trim() || null;
     const requestFingerprint = this.idempotency.buildRequestFingerprint(

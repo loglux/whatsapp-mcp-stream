@@ -8,6 +8,7 @@ import {
   StoredIdempotencyRecord,
   StoredMedia,
   StoredPoll,
+  StoredPollAddedOption,
   StoredPollVote,
   StoredMessage,
 } from "../../storage/message-store.js";
@@ -133,6 +134,10 @@ export class StoreService {
 
   upsertPoll(poll: StoredPoll): void {
     this.messageStore?.upsertPoll(poll);
+  }
+
+  addPollOption(option: StoredPollAddedOption): void {
+    this.messageStore?.addPollOption(option);
   }
 
   upsertPollVote(vote: StoredPollVote): void {

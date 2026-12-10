@@ -13,6 +13,7 @@ import type { StoreService } from "../providers/store/store-service.js";
 import type { ContactPresenter } from "./contact-presenter.js";
 import { JidResolver } from "./jid-resolver.js";
 import { MessageIndexStore } from "./message-index-store.js";
+import { log } from "../utils/logger.js";
 
 type PollOption = { name: string; hash: string };
 type PollVoter = { id: string; name: string | null };
@@ -21,6 +22,35 @@ type OwnAccount = { id: string | null; lid?: string; name?: string };
 function timestamp(value: unknown): number {
   const ms = Number(value);
   return Number.isSafeInteger(ms) && ms > 0 ? ms : 0;
+}
+
+function optionHashOf(optionName: string, optionHash?: string | null): string {
+  return optionHash && /^[a-f0-9]{64}$/i.test(optionHash)
+    ? optionHash.toLowerCase()
+    : createHash("sha256").update(optionName).digest("hex");
+}
+
+// Baileys decodes add-option plaintext as a proto.Message; accept the option
+// either wrapped in pollAddOptionMessage or at the top level.
+export function extractAddedOption(
+  message: unknown,
+): { optionName: string; optionHash?: string | null } | null {
+  const m = message as {
+    pollAddOptionMessage?: {
+      addOption?: {
+        optionName?: string | null;
+        optionHash?: string | null;
+      } | null;
+    } | null;
+    addOption?: {
+      optionName?: string | null;
+      optionHash?: string | null;
+    } | null;
+  } | null;
+  const option = m?.pollAddOptionMessage?.addOption ?? m?.addOption;
+  return option?.optionName
+    ? { optionName: option.optionName, optionHash: option.optionHash }
+    : null;
 }
 
 function fold(value: string): string {
@@ -61,10 +91,7 @@ export class PollArchive {
     const options = new Map<string, PollOption>();
     for (const { optionName, optionHash } of poll.options ?? []) {
       if (!optionName) continue;
-      const hash =
-        optionHash && /^[a-f0-9]{64}$/i.test(optionHash)
-          ? optionHash.toLowerCase()
-          : createHash("sha256").update(optionName).digest("hex");
+      const hash = optionHashOf(optionName, optionHash);
       options.set(hash, { name: optionName, hash });
     }
     if (!options.size) return;
@@ -160,6 +187,70 @@ export class PollArchive {
     }
   }
 
+  ingestAddedOption(
+    pollKey: WAMessageKey,
+    option: { optionName: string; optionHash?: string | null },
+    addedBy: string | null,
+    addedAtMs: number,
+  ): void {
+    const chat = this.chatOf(pollKey);
+    if (!chat || !pollKey.id || !this.store) return;
+    this.store.addPollOption({
+      chat_jid: chat,
+      poll_id: pollKey.id,
+      option_hash: optionHashOf(option.optionName, option.optionHash),
+      option_name: option.optionName,
+      added_by: addedBy,
+      added_at_ms: addedAtMs,
+    });
+  }
+
+  // Baileys decrypts "poll add option" addons but emits no event for them.
+  async recoverAddedOptions(
+    messages: WAMessage[],
+    socket: WASocket,
+    getMessage: (key: WAMessageKey) => Promise<proto.IMessage | undefined>,
+  ): Promise<void> {
+    const me = socket.authState?.creds.me;
+    if (!this.store || !me?.id) return;
+    const getParent = makeAddonParentLookup(getMessage);
+    for (const message of messages) {
+      const secret = normalizeMessageContent(
+        message.message,
+      )?.secretEncryptedMessage;
+      if (!secret || !message.key?.id) continue;
+      const decoded = await decryptMessageAddon(message, {
+        me,
+        getParent,
+        getStoredParent: (key) => socket.messageSecretStore.get(key),
+        lidMapping: socket.signalRepository.lidMapping,
+      });
+      if (!decoded.ok || decoded.kind !== "pollAddOption") continue;
+      const option = extractAddedOption(decoded.message);
+      log.info(
+        {
+          pollId: decoded.targetKey?.id,
+          decodedKeys: Object.keys(decoded.message ?? {}),
+          optionFound: Boolean(option),
+        },
+        "Poll option added",
+      );
+      if (!option) continue;
+      const author = JidResolver.normalizeJid(
+        message.key.participant ||
+          message.key.participantAlt ||
+          message.key.remoteJid ||
+          "",
+      );
+      this.ingestAddedOption(
+        decoded.targetKey,
+        option,
+        author || null,
+        timestamp(Number(message.messageTimestamp) * 1000) || Date.now(),
+      );
+    }
+  }
+
   getResults(chatId: string, messageId: string, voter?: string) {
     if (!this.store?.isReady())
       throw new Error("WhatsApp archive is unavailable.");
@@ -174,8 +265,24 @@ export class PollArchive {
     const poll = this.store.readPoll(scope, messageId.slice(separator + 1));
     if (!poll) return null;
     const options = (JSON.parse(poll.options_json) as PollOption[]).map(
-      ({ name, hash }) => ({ name, hash, voters: [] as PollVoter[] }),
+      ({ name, hash }) => ({
+        name,
+        hash,
+        added: false,
+        voters: [] as PollVoter[],
+      }),
     );
+    const known = new Set(options.map((option) => option.hash));
+    for (const added of poll.addedOptions ?? []) {
+      if (known.has(added.option_hash)) continue;
+      known.add(added.option_hash);
+      options.push({
+        name: added.option_name,
+        hash: added.option_hash,
+        added: true,
+        voters: [],
+      });
+    }
     const optionsByHash = new Map(
       options.map((option) => [option.hash, option]),
     );
@@ -235,8 +342,9 @@ export class PollArchive {
       message_id: poll.message_id,
       question: poll.question,
       anonymous: poll.anonymous,
-      options: options.map(({ name, voters }) => ({
+      options: options.map(({ name, added, voters }) => ({
         name,
+        ...(added ? { added: true } : {}),
         count: voters.length,
         ...(poll.anonymous ? {} : { voters }),
       })),

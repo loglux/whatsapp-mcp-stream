@@ -5,6 +5,7 @@ import {
   needsExtendedPoll,
 } from "../../src/core/poll-builder.js";
 import { getPollCreation } from "../../src/core/poll-message.js";
+import { extractAddedOption } from "../../src/services/poll-archive.js";
 
 const secret = new Uint8Array(32).fill(7);
 const base = {
@@ -51,6 +52,36 @@ describe("buildExtendedPollMessage", () => {
     const poll = getPollCreation(decoded);
     expect(poll?.name).toBe("Where do we meet?");
     expect(poll?.options?.map((o) => o.optionName)).toEqual(["Cinema", "Pub"]);
+  });
+});
+
+describe("allowAddOption", () => {
+  it("sets allowAddOption and needs the extended poll path", () => {
+    const spec = { ...base, allowAddOption: true };
+    expect(
+      buildExtendedPollMessage(spec, secret).pollCreationMessageV6,
+    ).toMatchObject({ allowAddOption: true });
+    expect(
+      buildExtendedPollMessage(spec, secret).pollCreationMessageV6,
+    ).not.toHaveProperty("hideParticipantName");
+    expect(needsExtendedPoll(spec)).toBe(true);
+  });
+});
+
+describe("extractAddedOption", () => {
+  it("reads the option wrapped in pollAddOptionMessage or at the top level", () => {
+    expect(
+      extractAddedOption({
+        pollAddOptionMessage: { addOption: { optionName: "Bowling" } },
+      }),
+    ).toEqual({ optionName: "Bowling", optionHash: undefined });
+    expect(
+      extractAddedOption({
+        addOption: { optionName: "Bowling", optionHash: "ab" },
+      }),
+    ).toEqual({ optionName: "Bowling", optionHash: "ab" });
+    expect(extractAddedOption({ conversation: "hi" })).toBeNull();
+    expect(extractAddedOption(null)).toBeNull();
   });
 });
 
