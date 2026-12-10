@@ -482,6 +482,13 @@ export function registerMessageTools(
         .optional()
         .default(true)
         .describe("Let voters select more than one option"),
+      anonymous: z
+        .boolean()
+        .optional()
+        .default(false)
+        .describe(
+          "Hide who voted for what in WhatsApp (results show counts only)",
+        ),
       idempotency_key: z
         .string()
         .min(1)
@@ -496,6 +503,7 @@ export function registerMessageTools(
       question,
       options,
       allow_multiple_answers,
+      anonymous,
       idempotency_key,
     }): Promise<CallToolResult> => {
       try {
@@ -505,6 +513,7 @@ export function registerMessageTools(
             question: question.slice(0, 120),
             optionCount: options.length,
             allowMultipleAnswers: allow_multiple_answers,
+            anonymous,
             hasIdempotencyKey: Boolean(idempotency_key),
           },
           "send_poll tool invoked",
@@ -515,6 +524,7 @@ export function registerMessageTools(
           options,
           {
             allowMultipleAnswers: allow_multiple_answers,
+            anonymous,
             idempotencyKey: idempotency_key,
           },
         );
