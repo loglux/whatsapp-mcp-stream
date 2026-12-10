@@ -42,7 +42,7 @@
   </g>
 
   <rect x="522" y="58" width="426" height="326" rx="12" fill="#1f2328"/>
-  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" fill="#e6edf3">
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12.5" fill="#e6edf3" xml:space="preserve" style="white-space: pre">
     <text x="542" y="88">{</text>
     <text x="542" y="110">  <tspan fill="#7ee787">"question"</tspan>: <tspan fill="#a5d6ff">"Where do we meet on Friday?"</tspan>,</text>
     <text x="542" y="132">  <tspan fill="#7ee787">"anonymous"</tspan>: <tspan fill="#79c0ff">false</tspan>,</text>
