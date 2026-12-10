@@ -10,6 +10,7 @@ Key points:
 - Engine: Baileys
 - Admin UI: QR, status, logout, runtime settings, chat history viewer
 - Media: upload endpoints + `/media` hosting + MCP download tool
+- Polls: send a poll and read its results, including who voted for what
 
 ## Quick Start (Docker)
 
@@ -189,11 +190,28 @@ MCP_BASE_URL=http://localhost:3003 npm run smoke:mcp
 | `send_message` | Send a text message to a person or group. Supports optional `idempotency_key`. |
 | `send_poll` | Send a poll to a person or group (2–12 options; multiple answers allowed by default). Supports `idempotency_key`. |
 
-Poll results use the chat JID and the poll message ID from `list_messages` or
-`search_messages`. An optional `voter` matches a contact name or JID. The local
-SQLite archive records the latest observed selection per voter. Changing or
-withdrawing a vote updates the tally. Anonymous polls return counts without
-voter identities. Historical polls and votes may be missing from the archive.
+#### Polls
+
+`send_poll` posts a poll; `get_poll_results` reads it back.
+
+```json
+// send_poll
+{
+  "recipient_jid": "120363000000000000@g.us",
+  "question": "Where do we meet on Friday?",
+  "options": ["Cinema", "Pub", "Stay home"],
+  "allow_multiple_answers": false
+}
+
+// get_poll_results — message_id comes from send_poll, list_messages or search_messages
+{ "chat_id": "120363000000000000@g.us", "message_id": "120363000000000000@g.us:3EB0…" }
+```
+
+- Votes are decrypted as they arrive and stored in the local SQLite archive, so results can be read without a live connection.
+- Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Multiple selections per voter are supported.
+- An optional `voter` filters by contact name or JID.
+- Anonymous polls return counts only, without voter identities.
+- Only polls and votes observed by this server are included; older history may be missing.
 
 ### Media
 

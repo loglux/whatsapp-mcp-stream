@@ -141,16 +141,16 @@ export function registerMessageTools(
           .string()
           .max(160)
           .regex(/^[a-z0-9-]+(?::[0-9]+)?@(?:s\.whatsapp\.net|lid|g\.us)$/i),
-        poll_message_id: z.string().trim().min(1).max(300),
+        message_id: z.string().trim().min(1).max(300),
         voter: z.string().trim().min(1).max(160).optional(),
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ chat_id, poll_message_id, voter }): Promise<CallToolResult> => {
+    async ({ chat_id, message_id, voter }): Promise<CallToolResult> => {
       try {
         const results = whatsappService.getPollResults(
           chat_id,
-          poll_message_id,
+          message_id,
           voter,
         );
         return {

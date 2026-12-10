@@ -337,10 +337,10 @@ it("exposes the read-only poll tool and discovers new polls with zero votes", as
         annotations: { readOnlyHint: true },
       }),
     );
-    const call = (poll_message_id: string) =>
+    const call = (message_id: string) =>
       client.callTool({
         name: "get_poll_results",
-        arguments: { chat_id: group, poll_message_id },
+        arguments: { chat_id: group, message_id },
       });
     const result = await call(`${group}:POLL`);
     expect(result.isError).toBeFalsy();
