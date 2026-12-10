@@ -81,6 +81,41 @@ describe("MessageIndexStore add / getById / getByKeyId", () => {
   });
 });
 
+describe("MessageIndexStore getByKey", () => {
+  it("returns a message only when fromMe matches the key", () => {
+    const store = new MessageIndexStore();
+    const sent = {
+      key: { remoteJid: "a@s", id: "OWN", fromMe: true },
+      message: { conversation: "mine" },
+    };
+    const received = fakeMsg("b@s", "THEIRS");
+    store.add(sent);
+    store.add(received);
+
+    expect(store.getByKey({ remoteJid: "a@s", id: "OWN", fromMe: true })).toBe(
+      sent,
+    );
+    expect(
+      store.getByKey({ remoteJid: "a@s", id: "OWN", fromMe: false }),
+    ).toBeUndefined();
+    expect(
+      store.getByKey({ remoteJid: "b@s", id: "THEIRS", fromMe: false }),
+    ).toBe(received);
+    expect(
+      store.getByKey({ remoteJid: "b@s", id: "THEIRS", fromMe: true }),
+    ).toBeUndefined();
+  });
+
+  it("treats missing fromMe as false and ignores keys without id", () => {
+    const store = new MessageIndexStore();
+    const received = fakeMsg("b@s", "X");
+    store.add(received);
+    expect(store.getByKey({ remoteJid: "b@s", id: "X" })).toBe(received);
+    expect(store.getByKey({ remoteJid: "b@s" })).toBeUndefined();
+    expect(store.getByKey(undefined)).toBeUndefined();
+  });
+});
+
 describe("MessageIndexStore updateById", () => {
   it("returns the merged value and persists it", () => {
     const store = new MessageIndexStore();

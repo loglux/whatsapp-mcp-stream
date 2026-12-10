@@ -74,6 +74,19 @@ export class MessageIndexStore {
     return this.messageKeyIndex.get(keyId);
   }
 
+  /**
+   * Lookup for Baileys' getMessage hook. Requires `fromMe` to match the key:
+   * returning a received message for a `fromMe: true` key would let a retry
+   * receipt make us re-send someone else's message as our own (GHSA-mchp-4q3r-rw7m).
+   */
+  getByKey(key: any): any | undefined {
+    if (!key?.id) return undefined;
+    const cached = this.messageKeyIndex.get(key.id);
+    if (!cached) return undefined;
+    if (Boolean(cached.key?.fromMe) !== Boolean(key.fromMe)) return undefined;
+    return cached;
+  }
+
   /** Merge-in-place update keyed by canonical `${remoteJid}:${id}`. Returns the merged value or undefined if the id was not indexed. */
   updateById(id: string, merger: (existing: any) => any): any | undefined {
     if (!this.messageIndex.has(id)) return undefined;

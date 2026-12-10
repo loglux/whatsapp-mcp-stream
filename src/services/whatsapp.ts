@@ -319,12 +319,9 @@ export class WhatsAppService {
 
     this.initializing = (async () => {
       log.info("Initializing WhatsApp client");
-      await this.client.initialize(async (key: any) => {
-        const cached = key?.id
-          ? this.messageIndexStore.getByKeyId(key.id)
-          : undefined;
-        return cached?.message;
-      });
+      await this.client.initialize(
+        async (key: any) => this.messageIndexStore.getByKey(key)?.message,
+      );
 
       const sock = this.client.getSocket();
       log.info("WhatsApp client initialized; wiring socket events");
