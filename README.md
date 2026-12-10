@@ -30,20 +30,28 @@ What an assistant can do through it:
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     client["AI assistant<br/>(MCP client)"] --> gateway["Auth gateway<br/>(recommended)"]
-    gateway -->|"Streamable HTTP /mcp"| server
-    browser["Browser"] -->|"/admin"| server
+    browser["Browser"]
 
     subgraph server["whatsapp-mcp-stream (Docker)"]
-        tools["MCP tools"] --> wa["WhatsApp service"]
-        admin["Admin UI + REST API"] --> wa
-        wa --> baileys["Baileys"]
-        wa --> store[("store.sqlite<br/>chats, messages, polls")]
-        baileys --> auth[("auth.sqlite<br/>session keys")]
-        wa --> media[("media/<br/>files")]
+        tools["MCP tools<br/>/mcp"]
+        admin["Admin UI + REST API<br/>/admin, /api"]
+        wa["WhatsApp service"]
+        baileys["Baileys"]
+        store[("store.sqlite<br/>chats, messages, polls")]
+        media[("media/<br/>files")]
+        auth[("auth.sqlite<br/>session keys")]
+        tools --> wa
+        admin --> wa
+        wa --> store
+        wa --> media
+        wa --> baileys
+        baileys --> auth
     end
 
+    gateway -->|"Streamable HTTP"| tools
+    browser --> admin
     baileys <-->|"linked device"| whatsapp["WhatsApp servers"]
     whatsapp <--> phone["Your phone"]
 ```
