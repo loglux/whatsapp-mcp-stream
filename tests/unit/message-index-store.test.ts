@@ -81,6 +81,81 @@ describe("MessageIndexStore add / getById / getByKeyId", () => {
   });
 });
 
+describe("MessageIndexStore getByKey", () => {
+  const sent = {
+    key: { remoteJid: "111@s.whatsapp.net", id: "OWN", fromMe: true },
+    message: { conversation: "mine" },
+  };
+  const received = fakeMsg("222@lid", "THEIRS");
+
+  function seeded() {
+    const store = new MessageIndexStore();
+    store.add(sent);
+    store.add(received);
+    return store;
+  }
+
+  it("returns a message only when chat and fromMe match the key", () => {
+    const store = seeded();
+    expect(
+      store.getByKey(
+        { remoteJid: "111@s.whatsapp.net", id: "OWN", fromMe: true },
+        ["111@s.whatsapp.net"],
+      ),
+    ).toBe(sent);
+    expect(
+      store.getByKey({ remoteJid: "222@lid", id: "THEIRS", fromMe: false }, [
+        "222@lid",
+      ]),
+    ).toBe(received);
+  });
+
+  it("rejects a fromMe mismatch", () => {
+    const store = seeded();
+    expect(
+      store.getByKey(
+        { remoteJid: "111@s.whatsapp.net", id: "OWN", fromMe: false },
+        ["111@s.whatsapp.net"],
+      ),
+    ).toBeUndefined();
+    expect(
+      store.getByKey({ remoteJid: "222@lid", id: "THEIRS", fromMe: true }, [
+        "222@lid",
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("does not return a message with the same id from another chat", () => {
+    const store = seeded();
+    expect(
+      store.getByKey({ remoteJid: "999@lid", id: "OWN", fromMe: true }, [
+        "999@lid",
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("finds a message stored under the PN when the key comes as its LID alias", () => {
+    const store = seeded();
+    expect(
+      store.getByKey({ remoteJid: "333@lid", id: "OWN", fromMe: true }, [
+        "333@lid",
+        "111@s.whatsapp.net",
+      ]),
+    ).toBe(sent);
+  });
+
+  it("treats missing fromMe as false and ignores keys without id", () => {
+    const store = seeded();
+    expect(
+      store.getByKey({ remoteJid: "222@lid", id: "THEIRS" }, ["222@lid"]),
+    ).toBe(received);
+    expect(
+      store.getByKey({ remoteJid: "222@lid" }, ["222@lid"]),
+    ).toBeUndefined();
+    expect(store.getByKey(undefined, [])).toBeUndefined();
+  });
+});
+
 describe("MessageIndexStore updateById", () => {
   it("returns the merged value and persists it", () => {
     const store = new MessageIndexStore();

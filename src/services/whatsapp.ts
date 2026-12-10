@@ -28,6 +28,8 @@ import { MessageIndexStore } from "./message-index-store.js";
 import { JidResolver } from "./jid-resolver.js";
 import { RecoveryManager } from "./recovery-manager.js";
 import { withTimeout } from "../utils/with-timeout.js";
+import { clearAuthState } from "../utils/auth-state-dir.js";
+import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
 import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
@@ -61,6 +63,7 @@ export class WhatsAppService {
   private readonly messageIndexStore: MessageIndexStore;
   private lifecycleLock: Promise<void> = Promise.resolve();
   private sessionDir: string;
+  private readonly dbPath: string;
   private storeService: StoreService | null = null;
   private client: BaileysClient;
   private sync: WhatsAppSync;
@@ -71,6 +74,8 @@ export class WhatsAppService {
   private readonly eventStreamPath =
     process.env.WA_EVENT_STREAM_PATH || "/app/wa-events.log";
   private eventStreamWriter: fs.WriteStream | null = null;
+  private eventStreamBytes = 0;
+  private readonly logRotation = rotationLimitsFromEnv();
   private groupAudit: GroupAuditEngine;
   private idempotency: IdempotencyManager;
   private jidResolver: JidResolver;
@@ -84,6 +89,8 @@ export class WhatsAppService {
       process.env.SESSION_DIR ||
       path.join(process.cwd(), "whatsapp-sessions", "baileys");
     this.sessionDir = baseDir;
+    this.dbPath =
+      process.env.DB_PATH || path.join(this.sessionDir, "store.sqlite");
     this.messageIndexStore = new MessageIndexStore({
       maxIndexSize: Math.max(
         1000,
@@ -198,9 +205,7 @@ export class WhatsAppService {
 
   private initStoreService(): void {
     if (this.storeService) return;
-    const dbPath =
-      process.env.DB_PATH || path.join(this.sessionDir, "store.sqlite");
-    this.storeService = new StoreService(dbPath);
+    this.storeService = new StoreService(this.dbPath);
   }
 
   private handleBaileysLogEvent(event: BaileysLogEvent): void {
@@ -257,6 +262,30 @@ export class WhatsAppService {
   private trackMessage(msg: any): void {
     this.messageIndexStore.add(msg);
     this.jidResolver.storeLidMappingFromKey(msg?.key);
+  }
+
+  private clearAuthStateKeepingHistory(): void {
+    try {
+      const removed = clearAuthState(this.sessionDir, this.dbPath);
+      log.warn(
+        { removed: removed.length, dbPath: this.dbPath },
+        "Cleared WhatsApp auth state; message history kept",
+      );
+    } catch (error) {
+      log.error({ err: error }, "Failed to clear WhatsApp auth state");
+    }
+  }
+
+  private chatJidsForKey(key: any): string[] {
+    const jids = new Set<string>();
+    for (const raw of [key?.remoteJid, key?.remoteJidAlt]) {
+      if (typeof raw !== "string" || !raw) continue;
+      jids.add(raw);
+      for (const related of this.jidResolver.getRelatedJids(raw)) {
+        jids.add(related);
+      }
+    }
+    return Array.from(jids);
   }
 
   executeIdempotentOperation<T>(
@@ -320,10 +349,21 @@ export class WhatsAppService {
     this.initializing = (async () => {
       log.info("Initializing WhatsApp client");
       await this.client.initialize(async (key: any) => {
-        const cached = key?.id
-          ? this.messageIndexStore.getByKeyId(key.id)
-          : undefined;
-        return cached?.message;
+        const chatJids = this.chatJidsForKey(key);
+        const found = this.messageIndexStore.getByKey(key, chatJids);
+        log.info(
+          {
+            remoteJid: key?.remoteJid,
+            remoteJidAlt: key?.remoteJidAlt,
+            id: key?.id,
+            fromMe: key?.fromMe,
+            chatJids,
+            found: Boolean(found),
+            matchedJid: found?.key?.remoteJid,
+          },
+          "getMessage lookup",
+        );
+        return found?.message;
       });
 
       const sock = this.client.getSocket();
@@ -360,9 +400,7 @@ export class WhatsAppService {
 
       if (this.eventStreamEnabled) {
         try {
-          this.eventStreamWriter = fs.createWriteStream(this.eventStreamPath, {
-            flags: "a",
-          });
+          this.openEventStream();
           log.info(
             { path: this.eventStreamPath },
             "WhatsApp event stream capture enabled",
@@ -442,12 +480,8 @@ export class WhatsAppService {
             this.recovery.scheduleDisconnectRecovery(statusCode, reasonText);
           }
           if (statusCode === DisconnectReason.loggedOut) {
-            log.warn("WhatsApp logged out. Clearing session.");
-            try {
-              fs.rmSync(this.sessionDir, { recursive: true, force: true });
-            } catch (_error) {
-              // Ignore
-            }
+            log.warn("WhatsApp logged out. Clearing auth state.");
+            this.clearAuthStateKeepingHistory();
             this.recovery
               .reconnect()
               .catch((err) =>
@@ -794,11 +828,7 @@ export class WhatsAppService {
   async logout(): Promise<void> {
     await this.withLifecycleLock(async () => {
       await this.destroyInternal();
-      try {
-        fs.rmSync(this.sessionDir, { recursive: true, force: true });
-      } catch (_error) {
-        // Ignore
-      }
+      this.clearAuthStateKeepingHistory();
     });
   }
 
@@ -971,9 +1001,28 @@ export class WhatsAppService {
           return value;
         },
       );
-      this.eventStreamWriter.write(`${line}\n`);
+      const chunk = `${line}\n`;
+      this.eventStreamWriter.write(chunk);
+      this.eventStreamBytes += Buffer.byteLength(chunk);
+      if (this.eventStreamBytes > this.logRotation.maxBytes) {
+        const previous = this.eventStreamWriter;
+        rotateFile(this.eventStreamPath, this.logRotation.maxFiles);
+        this.openEventStream();
+        previous.end();
+      }
     } catch (err) {
       log.warn({ err, event }, "Failed to write WhatsApp event stream");
+    }
+  }
+
+  private openEventStream(): void {
+    this.eventStreamWriter = fs.createWriteStream(this.eventStreamPath, {
+      flags: "a",
+    });
+    try {
+      this.eventStreamBytes = fs.statSync(this.eventStreamPath).size;
+    } catch {
+      this.eventStreamBytes = 0;
     }
   }
 

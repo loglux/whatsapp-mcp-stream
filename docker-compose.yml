@@ -7,13 +7,13 @@ services:
       - "3003:3001"  # MCP HTTP port (host:container)
     environment:
       # Logging level: fatal, error, warn, info, debug, trace
-      - LOG_LEVEL=debug
+      - LOG_LEVEL=info
       # Baileys logging level: silent, fatal, error, warn, info, debug, trace
       - BAILEYS_LOG_LEVEL=info
-      # Log incoming WhatsApp events (debugging)
-      - WA_EVENT_LOG=1
-      # Capture full Baileys event stream to file (debugging)
-      - WA_EVENT_STREAM=1
+      # Log incoming WhatsApp events (debugging; very verbose)
+      - WA_EVENT_LOG=0
+      # Capture full Baileys event stream to file (debugging; large files)
+      - WA_EVENT_STREAM=0
       - WA_EVENT_STREAM_PATH=/app/logs/wa-events.log
       # Reconnect safety net after force resync (1=enabled)
       - WA_RESYNC_RECONNECT=1
