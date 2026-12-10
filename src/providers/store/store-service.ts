@@ -7,6 +7,8 @@ import {
   StoredGroupParticipant,
   StoredIdempotencyRecord,
   StoredMedia,
+  StoredPoll,
+  StoredPollVote,
   StoredMessage,
 } from "../../storage/message-store.js";
 import { log } from "../../utils/logger.js";
@@ -116,9 +118,7 @@ export class StoreService {
   }
 
   countChatsForAdmin(search = ""): number {
-    return this.messageStore
-      ? this.messageStore.countChatsForAdmin(search)
-      : 0;
+    return this.messageStore ? this.messageStore.countChatsForAdmin(search) : 0;
   }
 
   listMessagesPage(jid: string, limit = 50, offset = 0): StoredMessage[] {
@@ -129,6 +129,18 @@ export class StoreService {
 
   countMessages(jid: string): number {
     return this.messageStore ? this.messageStore.countMessages(jid) : 0;
+  }
+
+  upsertPoll(poll: StoredPoll): void {
+    this.messageStore?.upsertPoll(poll);
+  }
+
+  upsertPollVote(vote: StoredPollVote): void {
+    this.messageStore?.upsertPollVote(vote);
+  }
+
+  readPoll(chatJids: string[], pollId: string) {
+    return this.messageStore?.readPoll(chatJids, pollId) ?? null;
   }
 
   getMessageById(id: string): StoredMessage | null {

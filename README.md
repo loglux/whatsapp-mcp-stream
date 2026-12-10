@@ -184,8 +184,15 @@ MCP_BASE_URL=http://localhost:3003 npm run smoke:mcp
 | `search_messages` | Search messages by text (optionally scoped to a chat). |
 | `get_message_by_id` | Get a specific message by ID (`jid:id`). |
 | `get_message_context` | Get recent messages around a specific message. |
+| `get_poll_results` | Read observed poll tallies, visible voter names, and an optional voter’s selection. |
 | `get_last_interaction` | Get the most recent message for a JID. |
 | `send_message` | Send a text message to a person or group. Supports optional `idempotency_key`. |
+
+Poll results use the chat JID and the poll message ID from `list_messages` or
+`search_messages`. An optional `voter` matches a contact name or JID. The local
+SQLite archive records the latest observed selection per voter. Changing or
+withdrawing a vote updates the tally. Anonymous polls return counts without
+voter identities. Historical polls and votes may be missing from the archive.
 
 ### Media
 

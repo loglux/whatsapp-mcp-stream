@@ -92,6 +92,25 @@ export interface StoredIdempotencyRecord {
   expires_at: number;
 }
 
+export interface StoredPoll {
+  chat_jid: string;
+  poll_id: string;
+  message_id: string;
+  question: string;
+  options_json: string;
+  anonymous: number;
+  revision_ms: number;
+}
+
+export interface StoredPollVote {
+  chat_jid: string;
+  poll_id: string;
+  voter_jid: string;
+  event_id: string;
+  timestamp_ms: number;
+  selections_json: string;
+}
+
 export class MessageStore {
   private db: any;
 
@@ -125,6 +144,30 @@ export class MessageStore {
         has_media INTEGER,
         type TEXT
       );
+
+      CREATE TABLE IF NOT EXISTS polls (
+        chat_jid TEXT NOT NULL,
+        poll_id TEXT NOT NULL,
+        message_id TEXT REFERENCES messages(id) ON DELETE CASCADE,
+        question TEXT,
+        options_json TEXT,
+        anonymous INTEGER,
+        revision_ms INTEGER,
+        PRIMARY KEY (chat_jid, poll_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS poll_votes (
+        chat_jid TEXT NOT NULL,
+        poll_id TEXT NOT NULL,
+        voter_jid TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        timestamp_ms INTEGER NOT NULL,
+        selections_json TEXT NOT NULL,
+        PRIMARY KEY (chat_jid, poll_id, voter_jid),
+        FOREIGN KEY (chat_jid, poll_id) REFERENCES polls(chat_jid, poll_id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_polls_message ON polls(message_id);
 
       CREATE TABLE IF NOT EXISTS media (
         message_id TEXT PRIMARY KEY,
@@ -258,6 +301,69 @@ export class MessageStore {
                           THEN 1 ELSE messages.has_media END`,
     );
     stmt.run(msg);
+  }
+
+  upsertPoll(poll: StoredPoll): void {
+    this.db
+      .prepare(
+        `INSERT INTO polls (chat_jid, poll_id, message_id, question, options_json, anonymous, revision_ms)
+       VALUES (@chat_jid, @poll_id, @message_id, @question, @options_json, @anonymous, @revision_ms)
+       ON CONFLICT(chat_jid, poll_id) DO UPDATE SET
+         message_id = excluded.message_id,
+         question = excluded.question,
+         options_json = excluded.options_json,
+         anonymous = MAX(COALESCE(polls.anonymous, 0), excluded.anonymous),
+         revision_ms = excluded.revision_ms
+       WHERE polls.revision_ms IS NULL OR excluded.revision_ms >= polls.revision_ms`,
+      )
+      .run(poll);
+  }
+
+  upsertPollVote(vote: StoredPollVote): void {
+    this.db.transaction(() => {
+      // Votes can arrive before their poll definition.
+      this.db
+        .prepare(
+          `INSERT INTO polls (chat_jid, poll_id) VALUES (?, ?)
+         ON CONFLICT(chat_jid, poll_id) DO NOTHING`,
+        )
+        .run(vote.chat_jid, vote.poll_id);
+      this.db
+        .prepare(
+          `INSERT INTO poll_votes (chat_jid, poll_id, voter_jid, event_id, timestamp_ms, selections_json)
+         VALUES (@chat_jid, @poll_id, @voter_jid, @event_id, @timestamp_ms, @selections_json)
+         ON CONFLICT(chat_jid, poll_id, voter_jid) DO UPDATE SET
+           event_id = excluded.event_id,
+           timestamp_ms = excluded.timestamp_ms,
+           selections_json = excluded.selections_json
+         WHERE excluded.event_id <> poll_votes.event_id AND
+           (excluded.timestamp_ms, excluded.event_id) > (poll_votes.timestamp_ms, poll_votes.event_id)`,
+        )
+        .run(vote);
+    })();
+  }
+
+  readPoll(chatJids: string[], pollId: string) {
+    const chats = chatJids.map(() => "?").join(", ");
+    const where = `chat_jid IN (${chats}) AND poll_id = ?`;
+    const polls = this.db
+      .prepare(
+        `SELECT * FROM polls WHERE ${where} AND message_id IS NOT NULL
+       ORDER BY revision_ms DESC, message_id`,
+      )
+      .all(...chatJids, pollId) as StoredPoll[];
+    const definition = polls[0];
+    if (!definition) return null;
+    const votes = this.db
+      .prepare(
+        `SELECT * FROM poll_votes WHERE ${where} ORDER BY timestamp_ms DESC, event_id DESC`,
+      )
+      .all(...chatJids, pollId) as StoredPollVote[];
+    return {
+      ...definition,
+      anonymous: polls.some((poll) => poll.anonymous),
+      votes,
+    };
   }
 
   updateMessageContent(

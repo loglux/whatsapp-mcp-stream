@@ -1,3 +1,4 @@
+import { getPollCreation } from "./poll-message.js";
 import { StoredMessage } from "../storage/message-store.js";
 import { SimpleContact, SimpleMessage } from "./types.js";
 
@@ -44,7 +45,8 @@ export function mapMessage(
         : Number(rawTs || 0);
   const timestamp = tsValue * 1000;
   const message = msg?.message || {};
-  const body = extractText(message);
+  const poll = getPollCreation(message);
+  const body = poll?.name || extractText(message);
   const hasMedia = Boolean(
     message.imageMessage ||
       message.videoMessage ||
@@ -63,7 +65,7 @@ export function mapMessage(
     timestamp,
     fromMe,
     hasMedia,
-    type: Object.keys(message)[0] || "unknown",
+    type: poll ? "pollCreationMessage" : Object.keys(message)[0] || "unknown",
   };
 }
 

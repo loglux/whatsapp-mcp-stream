@@ -31,11 +31,15 @@ import { withTimeout } from "../utils/with-timeout.js";
 import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
+import { PollArchive } from "./poll-archive.js";
 
 import {
   ALL_WA_PATCH_NAMES,
   DisconnectReason,
   downloadContentFromMessage,
+  type proto,
+  type WAMessage,
+  type WAMessageKey,
 } from "baileys";
 
 export interface DownloadedMedia {
@@ -78,6 +82,7 @@ export class WhatsAppService {
   private autoDownload!: AutoDownloadManager;
   private storage!: StorageWriter;
   private contactPresenter!: ContactPresenter;
+  private readonly pollArchive: PollArchive;
 
   constructor() {
     const baseDir =
@@ -108,6 +113,20 @@ export class WhatsAppService {
       storeService: this.storeService,
       jidResolver: this.jidResolver,
     });
+    this.pollArchive = new PollArchive(
+      this.storeService,
+      this.jidResolver,
+      this.contactPresenter,
+      () => {
+        const account = this.getSocketOptional()?.user;
+        const accountId = account?.id || account?.lid;
+        return {
+          id: accountId ?? this.ownJid,
+          lid: account?.lid,
+          name: accountId ? account?.name : undefined,
+        };
+      },
+    );
     const autoDownloadMaxMbRaw = Number(process.env.AUTO_DOWNLOAD_MAX_MB);
     this.autoDownload = new AutoDownloadManager(
       {
@@ -132,7 +151,7 @@ export class WhatsAppService {
       (chat: any) => this.normalizeChatRecord(chat),
       (msg: any) => this.trackMessage(msg),
       (chat: any) => this.storage.upsertChat(chat),
-      (msg: any) => this.storage.upsertMessage(msg),
+      (msg: WAMessage) => this.archiveMessage(msg),
       () => this.getChatCount(),
     );
     this.groupAudit = new GroupAuditEngine({
@@ -218,6 +237,36 @@ export class WhatsAppService {
     ) {
       this.recovery.scheduleSyncRecovery(message);
     }
+  }
+
+  private archiveMessage(message: WAMessage): void {
+    this.storage.upsertMessage(message);
+    this.pollArchive.ingestMessage(message);
+  }
+
+  private cachedMessageForKey(key: WAMessageKey): proto.IMessage | undefined {
+    if (!key?.id || !key.remoteJid || typeof key.fromMe !== "boolean")
+      return undefined;
+
+    // Both Baileys retry requests and message-secret lookups use this hook.
+    const chatJids = this.jidResolver.getRelatedJids(key.remoteJid);
+    for (const jid of chatJids) {
+      const cached = this.messageIndexStore.getById(`${jid}:${key.id}`);
+      if (cached?.key?.fromMe === key.fromMe && cached.message)
+        return cached.message;
+    }
+
+    // Older cache entries can retain a device suffix in the chat JID.
+    const cached = this.messageIndexStore.getByKeyId(key.id);
+    const cachedJid = cached?.key?.remoteJid || cached?.key?.remoteJidAlt;
+    if (
+      cached?.key?.fromMe === key.fromMe &&
+      typeof cachedJid === "string" &&
+      chatJids.includes(JidResolver.normalizeJid(cachedJid))
+    ) {
+      return cached.message ?? undefined;
+    }
+    return undefined;
   }
 
   private getCachedGroupInfo(groupJid: string): any | null {
@@ -319,14 +368,18 @@ export class WhatsAppService {
 
     this.initializing = (async () => {
       log.info("Initializing WhatsApp client");
-      await this.client.initialize(async (key: any) => {
-        const cached = key?.id
-          ? this.messageIndexStore.getByKeyId(key.id)
-          : undefined;
-        return cached?.message;
-      });
+      const getCachedMessage = async (key: WAMessageKey) =>
+        this.cachedMessageForKey(key);
+      await this.client.initialize(getCachedMessage);
 
       const sock = this.client.getSocket();
+      const recoverPollVotes = (messages: WAMessage[]) => {
+        void this.pollArchive
+          .recoverBufferedVotes(messages, sock, getCachedMessage)
+          .catch(() =>
+            log.warn("Failed to recover buffered WhatsApp poll votes"),
+          );
+      };
       log.info("WhatsApp client initialized; wiring socket events");
       log.info(
         {
@@ -491,7 +544,7 @@ export class WhatsAppService {
         if (!ev?.messages) return;
         for (const msg of ev.messages) {
           this.trackMessage(msg);
-          this.storage.upsertMessage(msg);
+          this.archiveMessage(msg);
           const jid = msg?.key?.remoteJid;
           if (jid) {
             this.storage.upsertChat({
@@ -501,6 +554,7 @@ export class WhatsAppService {
           }
           this.autoDownload.maybeProcess(msg);
         }
+        recoverPollVotes(ev.messages);
       });
 
       sock.ev.on("messages.update", (updates: any[]) => {
@@ -509,6 +563,12 @@ export class WhatsAppService {
         });
         if (!updates) return;
         for (const update of updates) {
+          if (update?.key) {
+            this.pollArchive.ingestVotes(
+              update.key,
+              update.update?.pollUpdates,
+            );
+          }
           const key =
             update?.key?.remoteJid && update?.key?.id
               ? `${update.key.remoteJid}:${update.key.id}`
@@ -654,6 +714,8 @@ export class WhatsAppService {
           count: Array.isArray(payload?.messages) ? payload.messages.length : 0,
         });
         this.sync.handleMessagesSet(payload);
+        if (Array.isArray(payload?.messages))
+          recoverPollVotes(payload.messages);
       });
 
       sock.ev.on("chats.upsert", (payload: any) => {
@@ -730,6 +792,8 @@ export class WhatsAppService {
           syncType: payload?.syncType,
         });
         this.sync.handleMessagingHistorySet(payload);
+        if (Array.isArray(payload?.messages))
+          recoverPollVotes(payload.messages);
         const contacts = payload?.contacts;
         if (contacts && Array.isArray(contacts)) {
           for (const contact of contacts) {
@@ -1381,6 +1445,10 @@ export class WhatsAppService {
 
     results.sort((a, b) => b.timestamp - a.timestamp);
     return results.slice(0, limit);
+  }
+
+  getPollResults(chatId: string, messageId: string, voter?: string) {
+    return this.pollArchive.getResults(chatId, messageId, voter);
   }
 
   async getMessageById(messageId: string): Promise<SimpleMessage | null> {
