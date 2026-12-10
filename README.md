@@ -150,7 +150,7 @@ MCP_BASE_URL=http://localhost:3003 npm run smoke:mcp
 | --- | --- |
 | `get_qr_code` | Get the latest WhatsApp QR code as an image for authentication. |
 | `check_auth_status` | Check if the WhatsApp client is authenticated and ready. |
-| `logout` | Logout from WhatsApp and clear the current session. |
+| `logout` | Logout from WhatsApp and clear the auth state. Chat and message history in `DB_PATH` is kept. |
 
 ### Contacts
 
@@ -235,7 +235,7 @@ Environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DB_PATH` | `<SESSION_DIR>/store.sqlite` | SQLite database path for chats/messages persistence. |
+| `DB_PATH` | `<SESSION_DIR>/store.sqlite` | SQLite database path for chats/messages persistence. Kept when the session is logged out; only auth files are removed. |
 | `WA_EVENT_LOG` | `0` | Enable detailed WhatsApp event logs. |
 | `WA_EVENT_STREAM` | `0` | Write raw Baileys event stream to a file for deep debugging. |
 | `WA_EVENT_STREAM_PATH` | `/app/logs/wa-events.log` | File path for the event stream log. |

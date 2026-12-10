@@ -28,6 +28,7 @@ import { MessageIndexStore } from "./message-index-store.js";
 import { JidResolver } from "./jid-resolver.js";
 import { RecoveryManager } from "./recovery-manager.js";
 import { withTimeout } from "../utils/with-timeout.js";
+import { clearAuthState } from "../utils/auth-state-dir.js";
 import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
@@ -61,6 +62,7 @@ export class WhatsAppService {
   private readonly messageIndexStore: MessageIndexStore;
   private lifecycleLock: Promise<void> = Promise.resolve();
   private sessionDir: string;
+  private readonly dbPath: string;
   private storeService: StoreService | null = null;
   private client: BaileysClient;
   private sync: WhatsAppSync;
@@ -84,6 +86,8 @@ export class WhatsAppService {
       process.env.SESSION_DIR ||
       path.join(process.cwd(), "whatsapp-sessions", "baileys");
     this.sessionDir = baseDir;
+    this.dbPath =
+      process.env.DB_PATH || path.join(this.sessionDir, "store.sqlite");
     this.messageIndexStore = new MessageIndexStore({
       maxIndexSize: Math.max(
         1000,
@@ -198,9 +202,7 @@ export class WhatsAppService {
 
   private initStoreService(): void {
     if (this.storeService) return;
-    const dbPath =
-      process.env.DB_PATH || path.join(this.sessionDir, "store.sqlite");
-    this.storeService = new StoreService(dbPath);
+    this.storeService = new StoreService(this.dbPath);
   }
 
   private handleBaileysLogEvent(event: BaileysLogEvent): void {
@@ -257,6 +259,18 @@ export class WhatsAppService {
   private trackMessage(msg: any): void {
     this.messageIndexStore.add(msg);
     this.jidResolver.storeLidMappingFromKey(msg?.key);
+  }
+
+  private clearAuthStateKeepingHistory(): void {
+    try {
+      const removed = clearAuthState(this.sessionDir, this.dbPath);
+      log.warn(
+        { removed: removed.length, dbPath: this.dbPath },
+        "Cleared WhatsApp auth state; message history kept",
+      );
+    } catch (error) {
+      log.error({ err: error }, "Failed to clear WhatsApp auth state");
+    }
   }
 
   private chatJidsForKey(key: any): string[] {
@@ -465,12 +479,8 @@ export class WhatsAppService {
             this.recovery.scheduleDisconnectRecovery(statusCode, reasonText);
           }
           if (statusCode === DisconnectReason.loggedOut) {
-            log.warn("WhatsApp logged out. Clearing session.");
-            try {
-              fs.rmSync(this.sessionDir, { recursive: true, force: true });
-            } catch (_error) {
-              // Ignore
-            }
+            log.warn("WhatsApp logged out. Clearing auth state.");
+            this.clearAuthStateKeepingHistory();
             this.recovery
               .reconnect()
               .catch((err) =>
@@ -817,11 +827,7 @@ export class WhatsAppService {
   async logout(): Promise<void> {
     await this.withLifecycleLock(async () => {
       await this.destroyInternal();
-      try {
-        fs.rmSync(this.sessionDir, { recursive: true, force: true });
-      } catch (_error) {
-        // Ignore
-      }
+      this.clearAuthStateKeepingHistory();
     });
   }
 
