@@ -2,11 +2,10 @@ import { webcrypto } from "crypto";
 import fs from "fs";
 import pino from "pino";
 
-import makeWASocket, {
-  Browsers,
-  fetchLatestBaileysVersion,
-  useMultiFileAuthState,
-} from "baileys";
+import makeWASocket, { Browsers, fetchLatestBaileysVersion } from "baileys";
+
+import { log } from "../../utils/logger.js";
+import { loadAuthState, type LoadedAuthState } from "./auth-state.js";
 
 export interface BaileysLogEvent {
   level: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
@@ -16,6 +15,7 @@ export interface BaileysLogEvent {
 
 export class BaileysClient {
   private sock: any | null = null;
+  private auth: LoadedAuthState | null = null;
   private sessionDir: string;
   private readonly onLogEvent?: (event: BaileysLogEvent) => void;
 
@@ -30,9 +30,11 @@ export class BaileysClient {
     }
   }
 
-  async initialize(getMessage?: (key: any) => Promise<any> | any): Promise<void> {
+  async initialize(
+    getMessage?: (key: any) => Promise<any> | any,
+  ): Promise<void> {
     fs.mkdirSync(this.sessionDir, { recursive: true });
-    const { state, saveCreds } = await useMultiFileAuthState(this.sessionDir);
+    const { state, saveCreds } = await this.getAuthState();
 
     const { version } = await fetchLatestBaileysVersion();
     const logLevel = process.env.BAILEYS_LOG_LEVEL || "silent";
@@ -48,10 +50,41 @@ export class BaileysClient {
       logger,
       syncFullHistory: true,
       browser: Browsers.ubuntu("Chrome"),
-      getMessage: async (key: any) => (getMessage ? await getMessage(key) : undefined),
+      getMessage: async (key: any) =>
+        getMessage ? await getMessage(key) : undefined,
     });
 
-    this.sock.ev.on("creds.update", saveCreds);
+    this.sock.ev.on("creds.update", () => {
+      saveCreds().catch((err) =>
+        log.error({ err }, "Failed to save WhatsApp credentials"),
+      );
+    });
+  }
+
+  getAuthBackend(): LoadedAuthState["backend"] | null {
+    return this.auth?.backend ?? null;
+  }
+
+  // The SQLite auth store stays open across reconnects: closing it while an
+  // ended socket can still flush a key write would reject inside Baileys, and
+  // an unhandled rejection shuts the whole process down. It is reopened only
+  // when its file is gone (logout cleared the auth state).
+  private async getAuthState(): Promise<LoadedAuthState> {
+    const current = this.auth;
+    if (current?.backend === "sqlite" && current.dbPath) {
+      if (fs.existsSync(current.dbPath)) return current;
+      try {
+        current.close();
+      } catch (_error) {
+        // ignore: the file is already gone
+      }
+    }
+    this.auth = await loadAuthState(this.sessionDir);
+    log.info(
+      { backend: this.auth.backend, dbPath: this.auth.dbPath },
+      "WhatsApp auth state loaded",
+    );
+    return this.auth;
   }
 
   getSocket(): any {
@@ -76,7 +109,14 @@ export class BaileysClient {
   }
 
   private wrapLogger(baseLogger: any): any {
-    const levels = ["trace", "debug", "info", "warn", "error", "fatal"] as const;
+    const levels = [
+      "trace",
+      "debug",
+      "info",
+      "warn",
+      "error",
+      "fatal",
+    ] as const;
     const wrapped = Object.create(baseLogger);
 
     for (const level of levels) {
@@ -95,7 +135,8 @@ export class BaileysClient {
       };
     }
 
-    wrapped.child = (...args: any[]) => this.wrapLogger(baseLogger.child(...args));
+    wrapped.child = (...args: any[]) =>
+      this.wrapLogger(baseLogger.child(...args));
     return wrapped;
   }
 
