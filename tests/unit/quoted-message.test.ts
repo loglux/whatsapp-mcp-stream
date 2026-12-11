@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateWAMessageFromContent, proto } from "baileys";
 import {
   buildQuotedFromStored,
+  checkEditable,
   parseMessageRef,
 } from "../../src/core/quoted-message.js";
 import type { StoredMessage } from "../../src/storage/message-store.js";
@@ -129,5 +130,59 @@ describe("Baileys quoted reply", () => {
     expect(reply.message?.extendedTextMessage?.contextInfo?.participant).toBe(
       ME,
     );
+  });
+});
+
+describe("checkEditable", () => {
+  const now = 1_800_000_000_000;
+  const own = (message: any, ageMs: number) => ({
+    key: { remoteJid: GROUP, id: "X", fromMe: true },
+    message,
+    messageTimestamp: Math.floor((now - ageMs) / 1000),
+  });
+
+  it("allows our own recent text messages", () => {
+    expect(checkEditable(own({ conversation: "hi" }, 60_000), now)).toEqual({
+      ok: true,
+    });
+    expect(
+      checkEditable(
+        own(
+          { messageContextInfo: {}, extendedTextMessage: { text: "hi" } },
+          14 * 60_000,
+        ),
+        now,
+      ),
+    ).toEqual({ ok: true });
+  });
+
+  it("refuses other people's messages", () => {
+    const msg = { ...own({ conversation: "hi" }, 0), key: { fromMe: false } };
+    expect(checkEditable(msg, now)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/own messages/),
+    });
+  });
+
+  it("refuses non-text messages such as polls and photos", () => {
+    expect(
+      checkEditable(own({ imageMessage: { caption: "x" } }, 0), now),
+    ).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/imageMessage/),
+    });
+  });
+
+  it("refuses edits after 15 minutes", () => {
+    expect(
+      checkEditable(own({ conversation: "hi" }, 16 * 60_000), now),
+    ).toMatchObject({ ok: false, reason: expect.stringMatching(/15 minutes/) });
+  });
+
+  it("works with a message rebuilt from the database", () => {
+    const rebuilt = buildQuotedFromStored(
+      stored({ from_me: 1, from: ME, timestamp: now - 60_000 }),
+    );
+    expect(checkEditable(rebuilt, now)).toEqual({ ok: true });
   });
 });

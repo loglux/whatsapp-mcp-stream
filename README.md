@@ -148,6 +148,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `max_answers`, `anonymous` and `allow_add_option`). Supports `idempotency_key`. |
 | `send_reaction` | React to a message with an emoji, or remove your reaction with an empty emoji. |
 | `mark_read` | Mark a chat as read: read receipts for incoming messages and the unread mark cleared on your other devices. Optional `message_ids`; by default the latest messages. |
+| `edit_message` | Edit the text of your own text message (WhatsApp allows this within 15 minutes of sending). |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
 #### Polls

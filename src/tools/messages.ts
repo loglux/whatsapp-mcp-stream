@@ -720,5 +720,64 @@ export function registerMessageTools(
     },
   );
 
+  server.tool(
+    "edit_message",
+    "Edit the text of one of your own WhatsApp text messages. WhatsApp allows edits only within 15 minutes of sending; recipients see the message marked as edited.",
+    {
+      chat_jid: z
+        .string()
+        .describe(
+          "The chat the message is in (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message_id: z
+        .string()
+        .min(1)
+        .describe(
+          "The message to edit, as returned by send_message or list_messages (<chat_jid>:<message_key_id>). Must be your own text message in chat_jid.",
+        ),
+      new_text: z.string().min(1).describe("The new message text"),
+    },
+    async ({ chat_jid, message_id, new_text }): Promise<CallToolResult> => {
+      try {
+        log.info(
+          { chat_jid, message_id, bodyPreview: new_text.slice(0, 120) },
+          "edit_message tool invoked",
+        );
+        const sent = await whatsappService.editMessage(
+          chat_jid,
+          message_id,
+          new_text,
+        );
+        const result = {
+          success: true,
+          message: "Message edited.",
+          messageId: message_id,
+          editMessageId:
+            sent?.key?.remoteJid && sent?.key?.id
+              ? `${sent.key.remoteJid}:${sent.key.id}`
+              : "unknown",
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error(
+          { err: error, chat_jid, message_id },
+          "edit_message tool failed",
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error editing ${message_id}: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
   log.info("Message tools registered.");
 }

@@ -42,6 +42,7 @@ import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
 import {
   buildQuotedFromStored,
+  checkEditable,
   messageTimestampSeconds,
   parseMessageRef,
   pickRecentMessages,
@@ -1826,6 +1827,52 @@ export class WhatsAppService {
       chatMarkedRead,
       chatMarkError,
     };
+  }
+
+  /**
+   * Edit the text of one of our own text messages. WhatsApp only accepts
+   * edits within EDIT_WINDOW_MS of sending; later edits are refused here
+   * instead of being silently dropped by the recipients' apps. The stored
+   * copy is updated right away so reads reflect the new text.
+   */
+  async editMessage(
+    chatJid: string,
+    messageId: string,
+    newText: string,
+  ): Promise<any> {
+    const normalized = this.jidResolver.resolveLookupJid(chatJid);
+    const target = this.resolveQuotedMessage(
+      messageId,
+      normalized,
+      "message_id",
+    );
+    const check = checkEditable(target, Date.now());
+    if (!check.ok) {
+      throw new Error(check.reason);
+    }
+    const key = {
+      remoteJid: target.key.remoteJid,
+      id: target.key.id,
+      fromMe: true,
+    };
+    const sent = await this.getSocket().sendMessage(normalized, {
+      text: newText,
+      edit: key,
+    });
+    const indexId = `${key.remoteJid}:${key.id}`;
+    const edited = { editedMessage: { message: { conversation: newText } } };
+    const merged = this.messageIndexStore.updateById(indexId, (existing) => ({
+      ...existing,
+      message: { ...(existing.message || {}), ...edited },
+    }));
+    this.storage.updateMessageContent(
+      merged || {
+        key: { ...key },
+        message: { conversation: newText },
+        messageTimestamp: messageTimestampSeconds(target),
+      },
+    );
+    return sent;
   }
 
   /**
