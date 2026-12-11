@@ -59,7 +59,7 @@ docker compose pull && docker compose up -d
 1. Open `http://localhost:3003/admin`, click **Get QR Code** and scan it in WhatsApp → **Settings → Linked devices → Link a device**.
 2. Connect an MCP client to `http://localhost:3003/mcp`, for example `claude mcp add --transport http whatsapp http://localhost:3003/mcp`.
 
-Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/loglux/whatsapp-mcp-stream` for every [release](https://github.com/loglux/whatsapp-mcp-stream/releases) (`latest`, `1.10`, `1.10.0`, …). Details: [Getting started](docs/getting-started.md).
+Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/loglux/whatsapp-mcp-stream` for every [release](https://github.com/loglux/whatsapp-mcp-stream/releases) (`latest`, `1.10`, `1.10.1`, …). Details: [Getting started](docs/getting-started.md).
 
 > **Security:** there is no built-in authentication on `/mcp`, `/admin` or `/api/*`. Do not expose port 3003 directly; put an authenticating gateway in front of it, for example [authmcp-gateway](https://github.com/loglux/authmcp-gateway). See [Security](docs/security.md).
 
