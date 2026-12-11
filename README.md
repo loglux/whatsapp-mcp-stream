@@ -14,7 +14,7 @@ What an assistant can do through it:
 - **Media**: send and download images, video, audio and documents
 - **Audit groups**: shared members, members without a direct chat or missing from contacts
 
-**Documentation:** [docs/](docs/README.md).
+**Documentation:** [docs/](docs/README.md). The same pages are served to the assistant as MCP resources.
 
 ## How it works
 
