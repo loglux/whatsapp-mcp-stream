@@ -40,6 +40,7 @@ import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
+import { EventArchive } from "./event-archive.js";
 import { applyMentionTokens, resolveMentions } from "../core/mentions.js";
 import { combineUnread, pickUnreadMessages } from "../core/unread-digest.js";
 import {
@@ -107,6 +108,7 @@ export class WhatsAppService {
   private storage!: StorageWriter;
   private contactPresenter!: ContactPresenter;
   private readonly pollArchive: PollArchive;
+  private readonly eventArchive: EventArchive;
 
   constructor() {
     const baseDir =
@@ -139,19 +141,26 @@ export class WhatsAppService {
       storeService: this.storeService,
       jidResolver: this.jidResolver,
     });
+    const getOwnAccount = () => {
+      const account = this.getSocketOptional()?.user;
+      const accountId = account?.id || account?.lid;
+      return {
+        id: accountId ?? this.ownJid,
+        lid: account?.lid,
+        name: accountId ? account?.name : undefined,
+      };
+    };
     this.pollArchive = new PollArchive(
       this.storeService,
       this.jidResolver,
       this.contactPresenter,
-      () => {
-        const account = this.getSocketOptional()?.user;
-        const accountId = account?.id || account?.lid;
-        return {
-          id: accountId ?? this.ownJid,
-          lid: account?.lid,
-          name: accountId ? account?.name : undefined,
-        };
-      },
+      getOwnAccount,
+    );
+    this.eventArchive = new EventArchive(
+      this.storeService,
+      this.jidResolver,
+      this.contactPresenter,
+      getOwnAccount,
     );
     const autoDownloadMaxMbRaw = Number(process.env.AUTO_DOWNLOAD_MAX_MB);
     this.autoDownload = new AutoDownloadManager(
@@ -267,6 +276,7 @@ export class WhatsAppService {
   private archiveMessage(message: WAMessage): void {
     this.storage.upsertMessage(message);
     this.pollArchive.ingestMessage(message);
+    this.eventArchive.ingestMessage(message);
   }
 
   private getCachedGroupInfo(groupJid: string): any | null {
@@ -633,6 +643,10 @@ export class WhatsAppService {
             this.pollArchive.ingestVotes(
               update.key,
               update.update?.pollUpdates,
+            );
+            this.eventArchive.ingestResponses(
+              update.key,
+              update.update?.eventResponses,
             );
           }
           const key =
@@ -1735,6 +1749,91 @@ export class WhatsAppService {
     if (idempotencyKey) {
       this.idempotency.persistIdempotentResult(
         "send_poll",
+        idempotencyKey,
+        normalized,
+        requestFingerprint,
+        result,
+      );
+    }
+    return result;
+  }
+
+  getEventResponses(chatId: string, messageId: string) {
+    return this.eventArchive.getResponses(chatId, messageId);
+  }
+
+  /**
+   * Send a WhatsApp event (name, start, optional end, description, location
+   * and whether guests may bring others). Baileys generates and remembers
+   * the message secret, so responses can be decrypted.
+   */
+  async sendEvent(
+    jid: string,
+    event: {
+      name: string;
+      start: Date;
+      end?: Date;
+      description?: string;
+      location?: string;
+      extraGuestsAllowed?: boolean;
+    },
+    options?: { idempotencyKey?: string | null },
+  ): Promise<any> {
+    const socket = this.getSocket();
+    const normalized = this.jidResolver.resolveLookupJid(jid);
+    const fingerprintText = [
+      "event",
+      event.name,
+      event.start.toISOString(),
+      event.end?.toISOString() || "",
+      event.description || "",
+      event.location || "",
+      event.extraGuestsAllowed ? "guests" : "no-guests",
+    ].join("\n");
+    const idempotencyKey = options?.idempotencyKey?.trim() || null;
+    const requestFingerprint = this.idempotency.buildRequestFingerprint(
+      normalized,
+      fingerprintText,
+    );
+    if (idempotencyKey) {
+      const stored = this.idempotency.getStoredIdempotentResult(
+        "send_event",
+        idempotencyKey,
+        requestFingerprint,
+      );
+      if (stored) return stored;
+    }
+    const duplicate = this.idempotency.getRecentSendResult(
+      normalized,
+      fingerprintText,
+    );
+    if (duplicate) {
+      log.warn(
+        { jid: normalized, messageId: duplicate.__originalMessageId },
+        "Suppressed duplicate WhatsApp event send request",
+      );
+      return duplicate;
+    }
+    const result = await this.idempotency.executeSendWithDedup(
+      idempotencyKey ||
+        this.idempotency.buildSendDedupKey(normalized, fingerprintText),
+      normalized,
+      fingerprintText,
+      () =>
+        socket.sendMessage(normalized, {
+          event: {
+            name: event.name,
+            description: event.description,
+            startDate: event.start,
+            endDate: event.end,
+            location: event.location ? { name: event.location } : undefined,
+            extraGuestsAllowed: event.extraGuestsAllowed ?? false,
+          },
+        }),
+    );
+    if (idempotencyKey) {
+      this.idempotency.persistIdempotentResult(
+        "send_event",
         idempotencyKey,
         normalized,
         requestFingerprint,

@@ -26,6 +26,7 @@ export function extractText(message: any): string {
     return message.interactiveMessage.header.imageMessage.caption;
   if (message.interactiveMessage?.header?.videoMessage?.caption)
     return message.interactiveMessage.header.videoMessage.caption;
+  if (message.eventMessage?.name) return message.eventMessage.name;
   if (message.reactionMessage?.text)
     return `reacted: ${message.reactionMessage.text}`;
   return "";

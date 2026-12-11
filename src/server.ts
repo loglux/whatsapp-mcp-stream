@@ -118,6 +118,17 @@ const TOOL_EXECUTION_METADATA: Record<string, ExecutionMetadata> = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  send_event: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  get_event_responses: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   get_poll_results: {
     readOnlyHint: true,
     idempotentHint: true,
