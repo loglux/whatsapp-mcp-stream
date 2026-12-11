@@ -1744,6 +1744,7 @@ export class WhatsAppService {
       anonymous?: boolean;
       allowAddOption?: boolean;
       maxAnswers?: number;
+      endsAt?: Date;
       idempotencyKey?: string | null;
     },
   ): Promise<any> {
@@ -1756,6 +1757,7 @@ export class WhatsAppService {
       anonymous: settings?.anonymous ?? false,
       allowAddOption: settings?.allowAddOption ?? false,
       maxAnswers: settings?.maxAnswers,
+      endsAt: settings?.endsAt,
     };
     // Dedup and idempotency work on a text fingerprint of the whole poll.
     const fingerprintText = [
@@ -1765,6 +1767,7 @@ export class WhatsAppService {
       `select:${selectableCount(spec)}`,
       spec.anonymous ? "anonymous" : "named",
       spec.allowAddOption ? "open" : "closed",
+      `ends:${spec.endsAt?.toISOString() ?? ""}`,
     ].join("\n");
     const idempotencyKey = settings?.idempotencyKey?.trim() || null;
     const requestFingerprint = this.idempotency.buildRequestFingerprint(

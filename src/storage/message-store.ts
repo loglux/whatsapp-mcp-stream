@@ -102,6 +102,8 @@ export interface StoredPoll {
   revision_ms: number;
   /** WhatsApp selectableOptionsCount: 0 = any number, N = at most N. */
   selectable_count?: number | null;
+  /** WhatsApp endTime: when the poll closes, in milliseconds. */
+  end_time_ms?: number | null;
 }
 
 export interface StoredPollAddedOption {
@@ -365,6 +367,7 @@ export class MessageStore {
     `;
     this.db.exec(sql);
     this.addColumnIfMissing("polls", "selectable_count", "INTEGER");
+    this.addColumnIfMissing("polls", "end_time_ms", "INTEGER");
   }
 
   private addColumnIfMissing(table: string, column: string, type: string) {
@@ -427,18 +430,19 @@ export class MessageStore {
   upsertPoll(poll: StoredPoll): void {
     this.db
       .prepare(
-        `INSERT INTO polls (chat_jid, poll_id, message_id, question, options_json, anonymous, revision_ms, selectable_count)
-       VALUES (@chat_jid, @poll_id, @message_id, @question, @options_json, @anonymous, @revision_ms, @selectable_count)
+        `INSERT INTO polls (chat_jid, poll_id, message_id, question, options_json, anonymous, revision_ms, selectable_count, end_time_ms)
+       VALUES (@chat_jid, @poll_id, @message_id, @question, @options_json, @anonymous, @revision_ms, @selectable_count, @end_time_ms)
        ON CONFLICT(chat_jid, poll_id) DO UPDATE SET
          message_id = excluded.message_id,
          question = excluded.question,
          options_json = excluded.options_json,
          anonymous = MAX(COALESCE(polls.anonymous, 0), excluded.anonymous),
          revision_ms = excluded.revision_ms,
-         selectable_count = excluded.selectable_count
+         selectable_count = excluded.selectable_count,
+         end_time_ms = excluded.end_time_ms
        WHERE polls.revision_ms IS NULL OR excluded.revision_ms >= polls.revision_ms`,
       )
-      .run({ selectable_count: null, ...poll });
+      .run({ selectable_count: null, end_time_ms: null, ...poll });
   }
 
   upsertPollVote(vote: StoredPollVote): void {

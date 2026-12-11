@@ -145,7 +145,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `get_message_context` | Get recent messages around a specific message. |
 | `get_last_interaction` | Get the most recent message for a JID. |
 | `send_message` | Send a text message to a person or group. Optional `reply_to` sends it as a quoted reply; in groups, `mentions` @mentions people so they get notified. Supports `idempotency_key`. |
-| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `max_answers`, `anonymous` and `allow_add_option`). Supports `idempotency_key`. |
+| `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `max_answers`, `anonymous`, `allow_add_option` and `ends_at`). Supports `idempotency_key`. |
 | `send_reaction` | React to a message with an emoji, or remove your reaction with an empty emoji. |
 | `mark_read` | Mark a chat as read: read receipts for incoming messages and the unread mark cleared on your other devices. Optional `message_ids`; by default the latest messages. |
 | `edit_message` | Edit the text of your own text message (WhatsApp allows this within 15 minutes of sending). |
@@ -184,6 +184,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 - Votes are decrypted as they arrive and stored in the local archive, so results can be read without a live connection.
 - Each voter's latest selection counts: changing or withdrawing a vote updates the tally. Several selections per voter are supported.
 - `max_answers: N` limits voters to N options. The apps enforce it; a vote with more selections than allowed (for example from a modified client) is not counted and is reported in `rejectedVotes`.
+- `ends_at` (ISO 8601 with a time zone offset) closes voting at that time; the apps show "Ends in …" and then "Poll ended". `get_poll_results` returns `endsAt` and `closed`, and votes that arrive after the end are not counted (`rejectedVotes`). The WhatsApp apps cannot set this themselves yet, but they display it.
 - An optional `voter` filters by contact name or JID.
 - `anonymous: true` hides who voted for what in WhatsApp. This hides names in the apps; votes are still sent by each participant. For anonymous polls `get_poll_results` returns counts only, without voter identities.
 - `allow_add_option: true` lets participants add their own options. Added options appear in `get_poll_results` with `"added": true` and their votes are counted.

@@ -8,6 +8,8 @@ export interface ExtendedPollSpec {
   maxAnswers?: number;
   anonymous?: boolean;
   allowAddOption?: boolean;
+  /** When the poll closes. WhatsApp expects milliseconds in endTime. */
+  endsAt?: Date;
 }
 
 /**
@@ -28,6 +30,7 @@ export function buildExtendedPollMessage(
       selectableOptionsCount: selectableCount(spec),
       ...(spec.anonymous ? { hideParticipantName: true } : {}),
       ...(spec.allowAddOption ? { allowAddOption: true } : {}),
+      ...(spec.endsAt ? { endTime: spec.endsAt.getTime() } : {}),
     },
   };
 }
@@ -39,5 +42,5 @@ export function selectableCount(spec: ExtendedPollSpec): number {
 }
 
 export function needsExtendedPoll(spec: ExtendedPollSpec): boolean {
-  return Boolean(spec.anonymous || spec.allowAddOption);
+  return Boolean(spec.anonymous || spec.allowAddOption || spec.endsAt);
 }

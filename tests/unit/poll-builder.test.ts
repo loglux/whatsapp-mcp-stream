@@ -109,3 +109,17 @@ describe("needsExtendedPoll", () => {
     expect(needsExtendedPoll({ ...base, anonymous: true })).toBe(true);
   });
 });
+
+describe("poll end time", () => {
+  it("sends endTime in milliseconds, as the WhatsApp apps read it", () => {
+    const endsAt = new Date("2026-12-11T14:40:00Z");
+    const message = buildExtendedPollMessage(
+      { ...base, endsAt },
+      new Uint8Array(32),
+    );
+    expect(Number(message.pollCreationMessageV6?.endTime)).toBe(
+      endsAt.getTime(),
+    );
+    expect(needsExtendedPoll({ ...base, endsAt })).toBe(true);
+  });
+});
