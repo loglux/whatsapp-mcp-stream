@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateWAMessageFromContent, proto } from "baileys";
 import {
   buildQuotedFromStored,
+  checkDeletable,
   checkEditable,
   parseMessageRef,
 } from "../../src/core/quoted-message.js";
@@ -184,5 +185,35 @@ describe("checkEditable", () => {
       stored({ from_me: 1, from: ME, timestamp: now - 60_000 }),
     );
     expect(checkEditable(rebuilt, now)).toEqual({ ok: true });
+  });
+});
+
+describe("checkDeletable", () => {
+  const now = 1_800_000_000_000;
+  const msg = (fromMe: boolean, ageMs: number) => ({
+    key: { remoteJid: GROUP, id: "X", fromMe },
+    message: { pollCreationMessageV3: { name: "q" } },
+    messageTimestamp: Math.floor((now - ageMs) / 1000),
+  });
+
+  it("allows our own messages of any type within the window", () => {
+    expect(checkDeletable(msg(true, 60 * 60_000), now)).toEqual({ ok: true });
+    expect(checkDeletable(msg(true, 59 * 60 * 60_000), now)).toEqual({
+      ok: true,
+    });
+  });
+
+  it("refuses other people's messages", () => {
+    expect(checkDeletable(msg(false, 0), now)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/own messages/),
+    });
+  });
+
+  it("refuses messages older than the delete window", () => {
+    expect(checkDeletable(msg(true, 61 * 60 * 60_000), now)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/2\.5 days/),
+    });
   });
 });
