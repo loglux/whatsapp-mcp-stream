@@ -387,6 +387,13 @@ export function registerMessageTools(
           "The recipient JID (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
         ),
       message: z.string().describe("The message text to send"),
+      reply_to: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Optional message id to reply to (quoted reply), as returned by list_messages / search_messages (<chat_jid>:<message_key_id>). Must be a message from the same chat.",
+        ),
       idempotency_key: z
         .string()
         .min(1)
@@ -399,6 +406,7 @@ export function registerMessageTools(
     async ({
       recipient_jid,
       message,
+      reply_to,
       idempotency_key,
     }): Promise<CallToolResult> => {
       try {
@@ -408,13 +416,14 @@ export function registerMessageTools(
             bodyPreview: message.slice(0, 120),
             messageLength: message.length,
             hasIdempotencyKey: Boolean(idempotency_key),
+            replyTo: reply_to || null,
           },
           "send_message tool invoked",
         );
         const sentMessage = await whatsappService.sendMessageWithOptions(
           recipient_jid,
           message,
-          { idempotencyKey: idempotency_key },
+          { idempotencyKey: idempotency_key, replyTo: reply_to },
         );
         const messageId =
           sentMessage?.key?.remoteJid && sentMessage?.key?.id
@@ -428,6 +437,7 @@ export function registerMessageTools(
           timestamp: Number(sentMessage?.messageTimestamp || Date.now() / 1000),
           deduplicated: Boolean(sentMessage?.__deduplicated),
           idempotencyKey: idempotency_key || null,
+          replyTo: reply_to || null,
         };
         log.info(
           {

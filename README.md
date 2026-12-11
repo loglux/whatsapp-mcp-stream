@@ -144,7 +144,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `get_message_by_id` | Get a specific message by ID (`jid:id`). |
 | `get_message_context` | Get recent messages around a specific message. |
 | `get_last_interaction` | Get the most recent message for a JID. |
-| `send_message` | Send a text message to a person or group. Supports `idempotency_key`. |
+| `send_message` | Send a text message to a person or group. Optional `reply_to` sends it as a quoted reply. Supports `idempotency_key`. |
 | `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `max_answers`, `anonymous` and `allow_add_option`). Supports `idempotency_key`. |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
@@ -183,7 +183,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 
 | Tool | Description |
 | --- | --- |
-| `send_media` | Send an image, video, document or audio. Accepts `media_path`, `media_url` or `media_content` (base64). Supports `idempotency_key`. |
+| `send_media` | Send an image, video, document or audio. Accepts `media_path`, `media_url` or `media_content` (base64). Optional `reply_to` sends it as a quoted reply. Supports `idempotency_key`. |
 | `stage_media` | Save a file to the media directory and return its path, to use as `media_path` in `send_media`. Useful for URLs (the server downloads them itself) and for sending one file to several recipients. |
 | `download_media` | Download media from a message. |
 
@@ -192,6 +192,10 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | Tool | Description |
 | --- | --- |
 | `ping` | Health check. |
+
+### Quoted replies
+
+To reply to a specific message, pass its id from `list_messages` or `search_messages` (`<chat_jid>:<message_id>`) as `reply_to` in `send_message` or `send_media`. The message must be in the same chat; it shows up in WhatsApp as a quoted reply. Older messages that are no longer in memory are quoted from the database, with their stored text as the preview.
 
 ### Duplicate protection
 

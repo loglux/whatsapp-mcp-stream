@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { generateWAMessageFromContent, proto } from "baileys";
+import {
+  buildQuotedFromStored,
+  parseMessageRef,
+} from "../../src/core/quoted-message.js";
+import type { StoredMessage } from "../../src/storage/message-store.js";
+
+const GROUP = "120363000000000000@g.us";
+const DM = "447700900123@s.whatsapp.net";
+const ME = "447700900999@s.whatsapp.net";
+
+function stored(overrides: Partial<StoredMessage>): StoredMessage {
+  return {
+    id: `${GROUP}:3EB0ABCDEF`,
+    chat_jid: GROUP,
+    from: "447700900555@s.whatsapp.net",
+    to: GROUP,
+    timestamp: 1765400000,
+    from_me: 0,
+    body: "See you at 7?",
+    has_media: 0,
+    type: "conversation",
+    ...overrides,
+  };
+}
+
+describe("parseMessageRef", () => {
+  it("splits a full message id into chat and key id", () => {
+    expect(parseMessageRef(`${GROUP}:3EB0ABCDEF`, DM)).toEqual({
+      chatJid: GROUP,
+      keyId: "3EB0ABCDEF",
+    });
+  });
+
+  it("splits on the last colon so device suffixes stay in the JID", () => {
+    expect(parseMessageRef("447700900123:12@s.whatsapp.net:ABC", DM)).toEqual({
+      chatJid: "447700900123:12@s.whatsapp.net",
+      keyId: "ABC",
+    });
+  });
+
+  it("takes a bare key id to belong to the recipient chat", () => {
+    expect(parseMessageRef("  3EB0ABCDEF ", DM)).toEqual({
+      chatJid: DM,
+      keyId: "3EB0ABCDEF",
+    });
+  });
+
+  it("rejects empty and malformed values", () => {
+    expect(parseMessageRef("", DM)).toBeNull();
+    expect(parseMessageRef("   ", DM)).toBeNull();
+    expect(parseMessageRef(`${GROUP}:`, DM)).toBeNull();
+    expect(parseMessageRef(":ABC", DM)).toBeNull();
+  });
+});
+
+describe("buildQuotedFromStored", () => {
+  it("quotes a group text message from another participant", () => {
+    expect(buildQuotedFromStored(stored({}))).toEqual({
+      key: {
+        remoteJid: GROUP,
+        id: "3EB0ABCDEF",
+        fromMe: false,
+        participant: "447700900555@s.whatsapp.net",
+      },
+      message: { conversation: "See you at 7?" },
+    });
+  });
+
+  it("omits the participant for own messages and direct chats", () => {
+    const own = buildQuotedFromStored(stored({ from_me: 1, from: ME }));
+    expect(own.key).toEqual({
+      remoteJid: GROUP,
+      id: "3EB0ABCDEF",
+      fromMe: true,
+    });
+
+    const direct = buildQuotedFromStored(
+      stored({ id: `${DM}:XYZ`, chat_jid: DM, to: DM, from: DM }),
+    );
+    expect(direct.key).toEqual({ remoteJid: DM, id: "XYZ", fromMe: false });
+  });
+
+  it("keeps the media type so the quote shows as a photo with its caption", () => {
+    expect(
+      buildQuotedFromStored(stored({ type: "imageMessage", body: "Menu" }))
+        .message,
+    ).toEqual({ imageMessage: { caption: "Menu" } });
+    expect(
+      buildQuotedFromStored(stored({ type: "documentMessage", body: "" }))
+        .message,
+    ).toEqual({ documentMessage: {} });
+    expect(
+      buildQuotedFromStored(stored({ type: "audioMessage", body: "" })).message,
+    ).toEqual({ audioMessage: {} });
+  });
+});
+
+describe("Baileys quoted reply", () => {
+  it("builds contextInfo from a stored group message", () => {
+    const quoted = buildQuotedFromStored(stored({}));
+    const reply = generateWAMessageFromContent(
+      GROUP,
+      { extendedTextMessage: { text: "Yes, 7 works" } },
+      { userJid: ME, quoted },
+    );
+    const ctx = reply.message?.extendedTextMessage?.contextInfo;
+    expect(ctx?.stanzaId).toBe("3EB0ABCDEF");
+    expect(ctx?.participant).toBe("447700900555@s.whatsapp.net");
+    expect(ctx?.quotedMessage?.conversation).toBe("See you at 7?");
+    expect(ctx?.remoteJid).toBeFalsy();
+
+    // Survives a protobuf round trip, as it would on the wire.
+    const wire = proto.Message.decode(
+      proto.Message.encode(reply.message!).finish(),
+    );
+    expect(wire.extendedTextMessage?.contextInfo?.stanzaId).toBe("3EB0ABCDEF");
+  });
+
+  it("uses our own JID as participant when quoting our own message", () => {
+    const quoted = buildQuotedFromStored(stored({ from_me: 1, from: ME }));
+    const reply = generateWAMessageFromContent(
+      GROUP,
+      { extendedTextMessage: { text: "Correction: 8" } },
+      { userJid: ME, quoted },
+    );
+    expect(reply.message?.extendedTextMessage?.contextInfo?.participant).toBe(
+      ME,
+    );
+  });
+});

@@ -40,6 +40,10 @@ import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
+import {
+  buildQuotedFromStored,
+  parseMessageRef,
+} from "../core/quoted-message.js";
 
 import {
   ALL_WA_PATCH_NAMES,
@@ -1695,19 +1699,64 @@ export class WhatsAppService {
     return this.sendMessageWithOptions(jid, message);
   }
 
+  /**
+   * Resolve a `reply_to` reference into the message object Baileys needs for
+   * `{ quoted }`. Prefers the raw message from the in-memory index and falls
+   * back to the SQLite row. The quoted message must belong to the chat the
+   * reply goes to (LID/PN aliases of that chat count as the same chat).
+   */
+  resolveQuotedMessage(replyTo: string, recipientJid: string): any {
+    const ref = parseMessageRef(replyTo, recipientJid);
+    if (!ref) {
+      throw new Error(`Invalid reply_to value: ${replyTo}`);
+    }
+    const quotedChat = JidResolver.normalizeJid(ref.chatJid);
+    const related = new Set([
+      recipientJid,
+      ...this.jidResolver.getRelatedJids(recipientJid),
+    ]);
+    if (!related.has(quotedChat)) {
+      throw new Error(
+        `reply_to message ${replyTo} belongs to another chat (${quotedChat}), not ${recipientJid}`,
+      );
+    }
+    for (const chatJid of related) {
+      const id = `${chatJid}:${ref.keyId}`;
+      const raw = this.messageIndexStore.getById(id);
+      if (raw?.key?.id && raw?.message) {
+        return raw;
+      }
+      const stored = this.storeService?.getMessageById(id);
+      if (stored) {
+        return buildQuotedFromStored(stored);
+      }
+    }
+    throw new Error(`reply_to message not found: ${replyTo}`);
+  }
+
   async sendMessageWithOptions(
     jid: string,
     message: string,
-    options?: { idempotencyKey?: string | null },
+    options?: { idempotencyKey?: string | null; replyTo?: string | null },
   ): Promise<any> {
     const socket = this.getSocket();
     const normalized = this.jidResolver.resolveLookupJid(jid);
     const isGroup = normalized.endsWith("@g.us");
-    const dedupKey = this.idempotency.buildSendDedupKey(normalized, message);
+    const replyTo = options?.replyTo?.trim() || null;
+    const quoted = replyTo
+      ? this.resolveQuotedMessage(replyTo, normalized)
+      : undefined;
+    const sendOptions = quoted ? { quoted } : undefined;
+    // A reply to a different message is a different request: keep it apart
+    // from a plain send in the duplicate window and the idempotency check.
+    const dedupBody = quoted
+      ? `${message}\u0000reply_to:${quoted.key.remoteJid}:${quoted.key.id}`
+      : message;
+    const dedupKey = this.idempotency.buildSendDedupKey(normalized, dedupBody);
     const idempotencyKey = options?.idempotencyKey?.trim() || null;
     const requestFingerprint = this.idempotency.buildRequestFingerprint(
       normalized,
-      message,
+      dedupBody,
     );
     if (idempotencyKey) {
       const stored = this.idempotency.getStoredIdempotentResult(
@@ -1727,7 +1776,10 @@ export class WhatsAppService {
         return stored;
       }
     }
-    const duplicate = this.idempotency.getRecentSendResult(normalized, message);
+    const duplicate = this.idempotency.getRecentSendResult(
+      normalized,
+      dedupBody,
+    );
     if (duplicate) {
       log.warn(
         { jid: normalized, messageId: duplicate.__originalMessageId },
@@ -1740,8 +1792,8 @@ export class WhatsAppService {
       const result = await this.idempotency.executeSendWithDedup(
         operationKey,
         normalized,
-        message,
-        () => socket.sendMessage(normalized, { text: message }),
+        dedupBody,
+        () => socket.sendMessage(normalized, { text: message }, sendOptions),
       );
       if (idempotencyKey) {
         this.idempotency.persistIdempotentResult(
@@ -1773,8 +1825,9 @@ export class WhatsAppService {
           const result = await this.idempotency.executeSendWithDedup(
             operationKey,
             normalized,
-            message,
-            () => socket.sendMessage(normalized, { text: message }),
+            dedupBody,
+            () =>
+              socket.sendMessage(normalized, { text: message }, sendOptions),
           );
           if (idempotencyKey) {
             this.idempotency.persistIdempotentResult(
@@ -1808,7 +1861,11 @@ export class WhatsAppService {
     input: string,
     caption?: string,
     asAudioMessage = false,
-    options?: { idempotencyKey?: string | null; requestFingerprint?: string },
+    options?: {
+      idempotencyKey?: string | null;
+      requestFingerprint?: string;
+      replyTo?: string | null;
+    },
   ): Promise<any> {
     let buffer: Buffer;
     let mimetype = "application/octet-stream";
@@ -1863,7 +1920,16 @@ export class WhatsAppService {
       asAudioMessage,
     );
     const normalized = this.jidResolver.resolveLookupJid(jid);
-    const send = () => this.getSocket().sendMessage(normalized, content);
+    const replyTo = options?.replyTo?.trim() || null;
+    const quoted = replyTo
+      ? this.resolveQuotedMessage(replyTo, normalized)
+      : undefined;
+    const send = () =>
+      this.getSocket().sendMessage(
+        normalized,
+        content,
+        quoted ? { quoted } : undefined,
+      );
     if (options?.idempotencyKey) {
       return await this.executeIdempotentOperation(
         "send_media",
@@ -1876,6 +1942,7 @@ export class WhatsAppService {
               asAudioMessage,
               mimetype,
               filename: filename || null,
+              replyTo,
             }),
           ),
         send,
@@ -1892,7 +1959,11 @@ export class WhatsAppService {
     filename?: string,
     caption?: string,
     asAudioMessage = false,
-    options?: { idempotencyKey?: string | null; requestFingerprint?: string },
+    options?: {
+      idempotencyKey?: string | null;
+      requestFingerprint?: string;
+      replyTo?: string | null;
+    },
   ): Promise<any> {
     const buffer = Buffer.from(base64, "base64");
     const content = await this.buildMediaMessage(
@@ -1903,7 +1974,16 @@ export class WhatsAppService {
       asAudioMessage,
     );
     const normalized = this.jidResolver.resolveLookupJid(jid);
-    const send = () => this.getSocket().sendMessage(normalized, content);
+    const replyTo = options?.replyTo?.trim() || null;
+    const quoted = replyTo
+      ? this.resolveQuotedMessage(replyTo, normalized)
+      : undefined;
+    const send = () =>
+      this.getSocket().sendMessage(
+        normalized,
+        content,
+        quoted ? { quoted } : undefined,
+      );
     if (options?.idempotencyKey) {
       return await this.executeIdempotentOperation(
         "send_media",
@@ -1916,6 +1996,7 @@ export class WhatsAppService {
               filename: filename || null,
               caption: caption || null,
               asAudioMessage,
+              replyTo,
             }),
           ),
         send,

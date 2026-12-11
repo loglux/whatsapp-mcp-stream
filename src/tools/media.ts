@@ -60,6 +60,13 @@ export function registerMediaTools(
         .describe(
           "Send audio specifically as a voice note (requires ffmpeg for conversion if not opus/ogg)",
         ),
+      reply_to: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Optional message id to reply to (quoted reply), as returned by list_messages / search_messages (<chat_jid>:<message_key_id>). Must be a message from the same chat.",
+        ),
       idempotency_key: z
         .string()
         .min(1)
@@ -83,6 +90,7 @@ export function registerMediaTools(
       filename,
       caption,
       as_audio_message,
+      reply_to,
       idempotency_key,
       include_full_data = false,
     }): Promise<CallToolResult> => {
@@ -136,6 +144,7 @@ export function registerMediaTools(
               filename: filename || null,
               caption: caption || null,
               as_audio_message,
+              reply_to: reply_to || null,
             }),
           )
           .digest("hex");
@@ -196,6 +205,7 @@ export function registerMediaTools(
             {
               idempotencyKey: idempotency_key,
               requestFingerprint,
+              replyTo: reply_to,
             },
           );
 
@@ -214,6 +224,7 @@ export function registerMediaTools(
               {
                 idempotencyKey: idempotency_key,
                 requestFingerprint,
+                replyTo: reply_to,
               },
             );
           } else {
@@ -225,6 +236,7 @@ export function registerMediaTools(
               {
                 idempotencyKey: idempotency_key,
                 requestFingerprint,
+                replyTo: reply_to,
               },
             );
             if (inputType === "path") {
@@ -246,6 +258,7 @@ export function registerMediaTools(
           filePathUsed: finalMediaPath,
           deduplicated: Boolean(sentMessage?.__deduplicated),
           idempotencyKey: idempotency_key || null,
+          replyTo: reply_to || null,
         };
 
         if (include_full_data && inputType === "base64") {
