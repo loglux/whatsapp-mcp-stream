@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "whatsapp-channel": {
+      "command": "node",
+      "args": ["/path/to/whatsapp-mcp-stream/dist/channel/whatsapp-channel.js"],
+      "env": {
+        "WHATSAPP_EVENTS_URL": "http://YOUR-SERVER:3003/api/events"
+      }
+    },
+    "whatsapp": {
+      "type": "http",
+      "url": "http://YOUR-SERVER:3003/mcp"
+    }
+  }
+}

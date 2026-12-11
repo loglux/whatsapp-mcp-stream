@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "whatsapp-channel": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-e", "WHATSAPP_EVENTS_URL=http://YOUR-SERVER:3003/api/events",
+        "ghcr.io/loglux/whatsapp-mcp-stream:latest",
+        "node", "dist/channel/whatsapp-channel.js"
+      ]
+    },
+    "whatsapp": {
+      "type": "http",
+      "url": "http://YOUR-SERVER:3003/mcp"
+    }
+  }
+}

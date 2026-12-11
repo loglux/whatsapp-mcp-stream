@@ -78,6 +78,13 @@ export const DOC_RESOURCES: ReadonlyArray<{
     description: "QR linking, auth status, logout and resync.",
   },
   {
+    file: "channel.md",
+    uri: "docs://channel",
+    title: "Claude Code channel",
+    description:
+      "Running Claude Code as an always-on assistant that is woken by new WhatsApp messages: requirements, setup files, tmux, safety, troubleshooting.",
+  },
+  {
     file: "getting-started.md",
     uri: "docs://getting-started",
     title: "Getting started",
