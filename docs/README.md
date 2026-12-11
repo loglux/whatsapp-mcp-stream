@@ -5,6 +5,7 @@ For people setting up and using whatsapp-mcp-stream. The same pages are served t
 ## Start here
 
 - [Getting started](getting-started.md): run the server, link WhatsApp, connect an MCP client.
+- [Claude Code channel](channel.md): an always-on assistant that is woken by new messages (ready-made config files in `examples/claude-code-channel/`).
 - [Workflows](workflows.md): what you can ask an assistant, and which tools it uses.
 
 ## Tool reference

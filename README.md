@@ -82,6 +82,7 @@ Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/loglux/what
 
 ## More
 
+- [Claude Code channel](docs/channel.md): an assistant that is woken by new messages, with ready-made config files
 - [Configuration](docs/configuration.md): environment variables and admin UI settings
 - [Data and reliability](docs/data-and-reliability.md): storage, backups, recovery, duplicate protection
 - [Troubleshooting](docs/troubleshooting.md)
