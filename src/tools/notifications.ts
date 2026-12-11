@@ -1,5 +1,4 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { WhatsAppService } from "../services/whatsapp.js";
 import { log } from "../utils/logger.js";
@@ -17,10 +16,13 @@ export function registerNotificationTools(
   server: McpServer,
   whatsappService: WhatsAppService,
 ): void {
-  server.tool(
+  server.registerTool(
     "get_notification_settings",
-    "Show which incoming WhatsApp messages are sent as notifications to the event stream, and in which chats the user allowed the assistant to reply on its own (auto_reply_chats, read-only here).",
-    {},
+    {
+      description:
+        "Show which incoming WhatsApp messages are sent as notifications to the event stream, and in which chats the user allowed the assistant to reply on its own (auto_reply_chats, read-only here).",
+      inputSchema: z.object({}),
+    },
     async (): Promise<CallToolResult> =>
       json({
         ...whatsappService.notifications.getSettings(),
@@ -28,33 +30,39 @@ export function registerNotificationTools(
       }),
   );
 
-  server.tool(
+  server.registerTool(
     "update_notification_settings",
-    "Change which incoming WhatsApp messages become notifications: on/off, all direct chats or only chosen chats, how group messages count, and which chats always notify. Only change what the user asked for. Cannot change auto_reply_chats.",
     {
-      enabled: z.boolean().optional().describe("Turn notifications on or off"),
-      scope: z
-        .enum(["all", "selected"])
-        .optional()
-        .describe(
-          "all: every direct chat plus groups by the groups rule; selected: only the chats in the always-notify list",
-        ),
-      groups: z
-        .enum(["all", "mentions", "none"])
-        .optional()
-        .describe(
-          "With scope all: every group message, only @mentions of the user, or none",
-        ),
-      add_chats: z
-        .array(z.string().min(1))
-        .max(100)
-        .optional()
-        .describe("Chat JIDs to add to the always-notify list"),
-      remove_chats: z
-        .array(z.string().min(1))
-        .max(100)
-        .optional()
-        .describe("Chat JIDs to remove from the always-notify list"),
+      description:
+        "Change which incoming WhatsApp messages become notifications: on/off, all direct chats or only chosen chats, how group messages count, and which chats always notify. Only change what the user asked for. Cannot change auto_reply_chats.",
+      inputSchema: z.object({
+        enabled: z
+          .boolean()
+          .optional()
+          .describe("Turn notifications on or off"),
+        scope: z
+          .enum(["all", "selected"])
+          .optional()
+          .describe(
+            "all: every direct chat plus groups by the groups rule; selected: only the chats in the always-notify list",
+          ),
+        groups: z
+          .enum(["all", "mentions", "none"])
+          .optional()
+          .describe(
+            "With scope all: every group message, only @mentions of the user, or none",
+          ),
+        add_chats: z
+          .array(z.string().min(1))
+          .max(100)
+          .optional()
+          .describe("Chat JIDs to add to the always-notify list"),
+        remove_chats: z
+          .array(z.string().min(1))
+          .max(100)
+          .optional()
+          .describe("Chat JIDs to remove from the always-notify list"),
+      }),
     },
     async ({
       enabled,

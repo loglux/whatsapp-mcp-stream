@@ -1,4 +1,4 @@
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { Server } from "@modelcontextprotocol/server";
 import type { NotificationEvent } from "../services/notifications.js";
 import { SseParser, toChannelMessage } from "./format.js";
 

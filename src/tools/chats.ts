@@ -1,8 +1,7 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { WhatsAppService } from "../services/whatsapp.js";
 import { log } from "../utils/logger.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 export function registerChatTools(
   server: McpServer,
@@ -14,24 +13,27 @@ export function registerChatTools(
     return value === "true" || value === "1";
   };
 
-  server.tool(
+  server.registerTool(
     "list_chats",
-    "List WhatsApp chats (people and groups), most recent first, with their JIDs and, by default, the last message.",
     {
-      limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(20)
-        .describe("Maximum number of chats to return"),
-      // Filtering/pagination depends on the underlying store; we apply limit locally.
-      include_last_message: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Whether to include the last message details"),
-      // Sorting is handled by the store timestamp if available.
+      description:
+        "List WhatsApp chats (people and groups), most recent first, with their JIDs and, by default, the last message.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(20)
+          .describe("Maximum number of chats to return"),
+        // Filtering/pagination depends on the underlying store; we apply limit locally.
+        include_last_message: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Whether to include the last message details"),
+        // Sorting is handled by the store timestamp if available.
+      }),
     },
     async ({ limit, include_last_message }): Promise<CallToolResult> => {
       try {
@@ -56,17 +58,19 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "list_system_chats",
-    "List system chats (status/protocol events).",
     {
-      limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(20)
-        .describe("Maximum number of chats to return"),
+      description: "List system chats (status/protocol events).",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(20)
+          .describe("Maximum number of chats to return"),
+      }),
     },
     async ({ limit }): Promise<CallToolResult> => {
       try {
@@ -87,22 +91,24 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "list_groups",
-    "List group chats only, with their JIDs and names.",
     {
-      limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(20)
-        .describe("Maximum number of groups to return"),
-      include_last_message: z
-        .boolean()
-        .optional()
-        .default(true)
-        .describe("Whether to include the last message details"),
+      description: "List group chats only, with their JIDs and names.",
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(20)
+          .describe("Maximum number of groups to return"),
+        include_last_message: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe("Whether to include the last message details"),
+      }),
     },
     async ({ limit, include_last_message }): Promise<CallToolResult> => {
       try {
@@ -124,16 +130,18 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "get_chat_by_id",
-    "Get WhatsApp chat metadata by JID.",
     {
-      jid: z
-        .string()
-        .describe(
-          "The JID of the chat to retrieve (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
-        ),
-      // include_last_message: z.boolean().optional().default(true)
+      description: "Get WhatsApp chat metadata by JID.",
+      inputSchema: z.object({
+        jid: z
+          .string()
+          .describe(
+            "The JID of the chat to retrieve (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+          ),
+        // include_last_message: z.boolean().optional().default(true)
+      }),
     },
     async ({ jid }): Promise<CallToolResult> => {
       try {
@@ -167,13 +175,16 @@ export function registerChatTools(
   // through all chats or contacts, which can be inefficient.
   // Implementing simplified versions or indicating potential performance issues.
 
-  server.tool(
+  server.registerTool(
     "get_direct_chat_by_contact_number",
-    "Get direct WhatsApp chat JID by contact phone number (less reliable, use get_chat_by_id if JID is known).",
     {
-      phone_number: z
-        .string()
-        .describe("The phone number of the contact (e.g., 1234567890)"),
+      description:
+        "Get direct WhatsApp chat JID by contact phone number (less reliable, use get_chat_by_id if JID is known).",
+      inputSchema: z.object({
+        phone_number: z
+          .string()
+          .describe("The phone number of the contact (e.g., 1234567890)"),
+      }),
     },
     async ({ phone_number }): Promise<CallToolResult> => {
       try {
@@ -215,18 +226,21 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "get_chat_by_contact",
-    "Resolve a contact by name or phone number and return the chat metadata.",
     {
-      query: z.string().describe("Name or phone number to resolve"),
-      max_candidates: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(5)
-        .describe("Maximum number of matches to consider"),
+      description:
+        "Resolve a contact by name or phone number and return the chat metadata.",
+      inputSchema: z.object({
+        query: z.string().describe("Name or phone number to resolve"),
+        max_candidates: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(5)
+          .describe("Maximum number of matches to consider"),
+      }),
     },
     async ({ query, max_candidates }): Promise<CallToolResult> => {
       try {
@@ -304,29 +318,34 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "analyze_group_overlaps",
-    "Find members that appear across multiple groups and return overlap details.",
     {
-      group_limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(200)
-        .describe("How many groups to scan"),
-      refresh_group_info: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Fetch live group metadata before analysis"),
-      min_shared_groups: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(2)
-        .describe("Only include members present in at least this many groups"),
+      description:
+        "Find members that appear across multiple groups and return overlap details.",
+      inputSchema: z.object({
+        group_limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(200)
+          .describe("How many groups to scan"),
+        refresh_group_info: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Fetch live group metadata before analysis"),
+        min_shared_groups: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(2)
+          .describe(
+            "Only include members present in at least this many groups",
+          ),
+      }),
     },
     async ({
       group_limit,
@@ -357,29 +376,34 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "find_members_without_direct_chat",
-    "Find group members that do not have a direct chat with you.",
     {
-      group_limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(200)
-        .describe("How many groups to scan"),
-      refresh_group_info: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Fetch live group metadata before analysis"),
-      min_shared_groups: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(1)
-        .describe("Only include members present in at least this many groups"),
+      description:
+        "Find group members that do not have a direct chat with you.",
+      inputSchema: z.object({
+        group_limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(200)
+          .describe("How many groups to scan"),
+        refresh_group_info: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Fetch live group metadata before analysis"),
+        min_shared_groups: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(1)
+          .describe(
+            "Only include members present in at least this many groups",
+          ),
+      }),
     },
     async ({
       group_limit,
@@ -410,29 +434,33 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "find_members_not_in_contacts",
-    "Find group members that are not in your contacts.",
     {
-      group_limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(200)
-        .describe("How many groups to scan"),
-      refresh_group_info: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Fetch live group metadata before analysis"),
-      min_shared_groups: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(1)
-        .describe("Only include members present in at least this many groups"),
+      description: "Find group members that are not in your contacts.",
+      inputSchema: z.object({
+        group_limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(200)
+          .describe("How many groups to scan"),
+        refresh_group_info: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Fetch live group metadata before analysis"),
+        min_shared_groups: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(1)
+          .describe(
+            "Only include members present in at least this many groups",
+          ),
+      }),
     },
     async ({
       group_limit,
@@ -463,36 +491,39 @@ export function registerChatTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "run_group_audit",
-    "Run a combined group-membership audit (overlaps, no direct chat, not in contacts).",
     {
-      group_limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(200)
-        .describe("How many groups to scan"),
-      refresh_group_info: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Fetch live group metadata before analysis"),
-      overlap_min_shared_groups: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(2)
-        .describe("Threshold for overlap list"),
-      min_shared_groups: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(1)
-        .describe("Threshold for no-direct-chat and not-in-contacts lists"),
+      description:
+        "Run a combined group-membership audit (overlaps, no direct chat, not in contacts).",
+      inputSchema: z.object({
+        group_limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(200)
+          .describe("How many groups to scan"),
+        refresh_group_info: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Fetch live group metadata before analysis"),
+        overlap_min_shared_groups: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(2)
+          .describe("Threshold for overlap list"),
+        min_shared_groups: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(1)
+          .describe("Threshold for no-direct-chat and not-in-contacts lists"),
+      }),
     },
     async ({
       group_limit,

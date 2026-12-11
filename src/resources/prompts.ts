@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 /**
@@ -113,13 +113,13 @@ export function registerPrompts(server: McpServer): void {
       title: "What's new?",
       description:
         "Summarise unread WhatsApp chats, suggest replies and mark chats read. confirm sets how much it asks before sending.",
-      argsSchema: {
+      argsSchema: z.object({
         max_chats: z
           .string()
           .optional()
           .describe("How many chats to look at (default 20)"),
         confirm: CONFIRM_ARG,
-      },
+      }),
     },
     ({ max_chats, confirm }) => user(catchUpPrompt(max_chats, confirm)),
   );
@@ -130,11 +130,11 @@ export function registerPrompts(server: McpServer): void {
       title: "Reply in a chat",
       description:
         "Read a chat and send a quoted reply. confirm sets how much it asks before sending.",
-      argsSchema: {
+      argsSchema: z.object({
         chat: z.string().describe("Person or group name, number or JID"),
         intent: z.string().describe("What you want to say"),
         confirm: CONFIRM_ARG,
-      },
+      }),
     },
     ({ chat, intent, confirm }) => user(replyPrompt(chat, intent, confirm)),
   );
@@ -145,13 +145,13 @@ export function registerPrompts(server: McpServer): void {
       title: "Invite to an event",
       description:
         "Send a WhatsApp event (going / not going / maybe). confirm sets how much it asks before sending.",
-      argsSchema: {
+      argsSchema: z.object({
         chat: z.string().describe("Group or person name, number or JID"),
         title: z.string().describe("Event title"),
         when: z.string().describe('Date and time, e.g. "Saturday 9:00-12:00"'),
         where: z.string().optional().describe("Place or address"),
         confirm: CONFIRM_ARG,
-      },
+      }),
     },
     (args) => user(eventPrompt(args)),
   );
@@ -162,7 +162,7 @@ export function registerPrompts(server: McpServer): void {
       title: "Remind later",
       description:
         "Schedule a message for later, optionally mentioning someone. confirm sets how much it asks before sending.",
-      argsSchema: {
+      argsSchema: z.object({
         chat: z.string().describe("Group or person name, number or JID"),
         when: z.string().describe('When to send, e.g. "Friday 10:00"'),
         text: z.string().describe("What the reminder says"),
@@ -171,7 +171,7 @@ export function registerPrompts(server: McpServer): void {
           .optional()
           .describe("Someone to @mention in a group"),
         confirm: CONFIRM_ARG,
-      },
+      }),
     },
     (args) => user(reminderPrompt(args)),
   );

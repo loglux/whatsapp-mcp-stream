@@ -2,8 +2,7 @@ import { z } from "zod";
 import { WhatsAppService } from "../services/whatsapp.js";
 import qrcode from "qrcode";
 import { log } from "../utils/logger.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import crypto from "crypto";
 
 /**
@@ -17,46 +16,57 @@ export function registerAuthTools(
 ): void {
   log.info("Registering authentication tools...");
 
-  server.tool(
+  server.registerTool(
     "get_qr_code",
-    "Get the latest WhatsApp QR code as an image for authentication",
-    {},
+    {
+      description:
+        "Get the latest WhatsApp QR code as an image for authentication",
+      inputSchema: z.object({}),
+    },
     async (): Promise<CallToolResult> => {
       return await getQrCodeImage(whatsappService);
     },
   );
 
-  server.tool(
+  server.registerTool(
     "check_auth_status",
-    "Check if the WhatsApp client is authenticated and ready",
-    {},
+    {
+      description: "Check if the WhatsApp client is authenticated and ready",
+      inputSchema: z.object({}),
+    },
     async (): Promise<CallToolResult> => {
       return await checkAuthStatus(whatsappService);
     },
   );
 
-  server.tool(
+  server.registerTool(
     "logout",
-    "Log out of WhatsApp and clear the session keys (message history is kept). Relinking needs a new QR scan. Use only when the user explicitly asks.",
     {
-      idempotency_key: z
-        .string()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe(
-          "Optional idempotency key. Repeating the same logout request with the same key returns the original result instead of logging out again.",
-        ),
+      description:
+        "Log out of WhatsApp and clear the session keys (message history is kept). Relinking needs a new QR scan. Use only when the user explicitly asks.",
+      inputSchema: z.object({
+        idempotency_key: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            "Optional idempotency key. Repeating the same logout request with the same key returns the original result instead of logging out again.",
+          ),
+      }),
     },
     async ({ idempotency_key }): Promise<CallToolResult> => {
       return await logoutFromWhatsApp(whatsappService, idempotency_key);
     },
   );
 
-  server.tool(
+  server.registerTool(
     "force_resync",
-    "Force a full WhatsApp resync (clears app state and reconnects). Use only when the user explicitly asks or chats are clearly out of sync.",
-    {},
+    {
+      description:
+        "Force a full WhatsApp resync (clears app state and reconnects). Use only when the user explicitly asks or chats are clearly out of sync.",
+      inputSchema: z.object({}),
+    },
     async (): Promise<CallToolResult> => {
       return await forceResync(whatsappService);
     },

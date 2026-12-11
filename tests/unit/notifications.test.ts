@@ -274,18 +274,11 @@ describe("/api/events", () => {
 
 describe("notification tools", () => {
   it("change filters but never the auto-reply list", async () => {
-    const { Client } = await import(
-      "@modelcontextprotocol/sdk/client/index.js"
-    );
-    const { InMemoryTransport } = await import(
-      "@modelcontextprotocol/sdk/inMemory.js"
-    );
-    const { McpServer } = await import(
-      "@modelcontextprotocol/sdk/server/mcp.js"
-    );
-    const { registerNotificationTools } = await import(
-      "../../src/tools/notifications.js"
-    );
+    const { Client } = await import("@modelcontextprotocol/client");
+    const { InMemoryTransport } = await import("@modelcontextprotocol/server");
+    const { McpServer } = await import("@modelcontextprotocol/server");
+    const { registerNotificationTools } =
+      await import("../../src/tools/notifications.js");
     const h = hub();
     h.updateSettings({ auto_reply_chats: [ANNA] }, { allowAutoReply: true });
     const server = new McpServer({ name: "t", version: "1" });
