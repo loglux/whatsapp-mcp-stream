@@ -1,6 +1,34 @@
 # Notifications
 
-New incoming messages can be streamed as they arrive, so an assistant or a script can react without polling.
+New incoming messages can be streamed as they arrive, so a script on your network, or the admin UI, sees them at once.
+
+**Off by default.** Turn it on in the admin UI (**Notifications** tab) or with `update_notification_settings`.
+
+## Where notifications go
+
+The stream is not sent anywhere by itself: it is available at `/api/events`, and whoever connects receives it. Out of the box the only listener is the live feed in the admin UI.
+
+```text
+  new WhatsApp message
+          │
+          ▼
+  this server ──► /api/events ──► admin UI live feed, your own scripts
+                  (local network only, like the rest of /api)
+
+  MCP clients (e.g. claude.ai through an auth gateway) reach only /mcp.
+  They do not receive the stream; they ask for news on a schedule:
+
+  scheduled task ──► /mcp ──► get_unread_digest ──► "What's new?"
+```
+
+## Getting the assistant to check for news
+
+MCP is request-response: the server cannot start a conversation, so an assistant learns about new messages when it asks. Ask on a schedule:
+
+- **claude.ai**: create a scheduled task, for example "Every 15 minutes: run the WhatsApp catch_up prompt; tell me only about chats that need an answer."
+- **Claude Code**: `/loop 15m` with the same request, or a scheduled task.
+
+The `catch_up` prompt calls `get_unread_digest`, and the `confirm` setting decides how much it asks before replying (see [Workflows](../workflows.md#ready-made-prompts)).
 
 ## The event stream: `GET /api/events`
 
@@ -31,7 +59,7 @@ Set in the admin UI (**Notifications** tab), with `GET/POST /api/notifications/s
 
 | Setting | Values | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | true / false | true | |
+| `enabled` | true / false | false | Off until you turn it on: the stream carries message texts. |
 | `scope` | `all` / `selected` | `all` | `all`: every direct chat, plus groups by `groups`. `selected`: only `chats`. |
 | `groups` | `all` / `mentions` / `none` | `mentions` | With `scope: all`: all group messages, only those that @mention you, or none. |
 | `chats` | chat JIDs | — | Always notify, with all their messages (direct chats or groups). |

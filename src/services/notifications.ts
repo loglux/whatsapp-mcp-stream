@@ -31,7 +31,8 @@ export interface NotificationSettings {
 }
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
-  enabled: true,
+  // Off until a person turns it on: the stream carries message texts.
+  enabled: false,
   scope: "all",
   chats: [],
   groups: "mentions",

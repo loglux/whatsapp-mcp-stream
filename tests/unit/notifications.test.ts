@@ -18,8 +18,8 @@ const ANNA = "447700900111@s.whatsapp.net";
 const GROUP = "120363000000000000@g.us";
 let dir: string;
 
-function hub() {
-  return new NotificationHub({
+function hub({ enabled = true } = {}) {
+  const h = new NotificationHub({
     settingsPath: join(dir, "notifications.json"),
     ownIds: () => [ME_PN, ME_LID],
     relatedJids: (jid) => [jid],
@@ -27,6 +27,10 @@ function hub() {
     chatName: (jid) => (jid === GROUP ? "Dolphins" : "Anna"),
     contactName: (jid) => (jid.startsWith("1111") ? "Dmitry" : "Anna"),
   });
+  if (enabled && !h.getSettings().enabled) {
+    h.updateSettings({ enabled: true }, { allowAutoReply: true });
+  }
+  return h;
 }
 
 const text = (chat: string, id: string, body: string, extra: object = {}) => ({
@@ -63,7 +67,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("shouldNotify", () => {
-  const s = DEFAULT_NOTIFICATION_SETTINGS;
+  const s = { ...DEFAULT_NOTIFICATION_SETTINGS, enabled: true };
   const direct = {
     chatId: ANNA,
     chatAliases: [ANNA],
@@ -105,6 +109,12 @@ describe("shouldNotify", () => {
         { ...s, scope: "selected", chats: ["999@lid"] },
       ),
     ).toBe(true);
+  });
+
+  it("is off in a fresh install", () => {
+    expect(DEFAULT_NOTIFICATION_SETTINGS.enabled).toBe(false);
+    expect(shouldNotify(direct, DEFAULT_NOTIFICATION_SETTINGS)).toBe(false);
+    expect(hub({ enabled: false }).publish(text(ANNA, "Z", "hi"))).toBeNull();
   });
 
   it("sends nothing when disabled", () => {
