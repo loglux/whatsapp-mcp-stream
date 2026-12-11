@@ -42,6 +42,7 @@ import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
 import { EventArchive } from "./event-archive.js";
 import { MessageScheduler } from "./message-scheduler.js";
+import { describeRejection, SendAckTracker } from "./send-ack-tracker.js";
 import { applyMentionTokens, resolveMentions } from "../core/mentions.js";
 import { combineUnread, pickUnreadMessages } from "../core/unread-digest.js";
 import {
@@ -111,6 +112,11 @@ export class WhatsAppService {
   private readonly pollArchive: PollArchive;
   private readonly eventArchive: EventArchive;
   readonly scheduler: MessageScheduler;
+  private readonly sendAcks = new SendAckTracker();
+  /** How long a send waits for WhatsApp's server ack (0 disables). */
+  private readonly sendAckTimeoutMs = Number(
+    process.env.WA_SEND_ACK_TIMEOUT_MS ?? 3000,
+  );
 
   constructor() {
     const baseDir =
@@ -475,6 +481,10 @@ export class WhatsAppService {
       await this.client.initialize(getCachedMessage);
 
       const sock = this.client.getSocket();
+      // Server acks for our sends; rejections (e.g. error 479) arrive here.
+      (sock as any).ws?.on?.("CB:ack,class:message", (node: any) =>
+        this.sendAcks.observe(node),
+      );
       const recoverPollVotes = (messages: WAMessage[]) => {
         void this.pollArchive
           .recoverBufferedVotes(messages, sock, getCachedMessage)
@@ -645,6 +655,11 @@ export class WhatsAppService {
         });
         if (!ev?.messages) return;
         for (const msg of ev.messages) {
+          // A send WhatsApp rejected was never delivered; its own-message
+          // echo can arrive after the rejection, so skip it here.
+          if (msg?.key?.fromMe && this.sendAcks.wasRejected(msg.key.id)) {
+            continue;
+          }
           this.trackMessage(msg);
           this.archiveMessage(msg);
           const jid = msg?.key?.remoteJid;
@@ -1799,15 +1814,17 @@ export class WhatsAppService {
       normalized,
       fingerprintText,
       () =>
-        needsExtendedPoll(spec)
-          ? this.relayExtendedPoll(socket, normalized, spec)
-          : socket.sendMessage(normalized, {
-              poll: {
-                name: question,
-                values: options,
-                selectableCount: selectableCount(spec),
-              },
-            }),
+        this.confirmAccepted(
+          needsExtendedPoll(spec)
+            ? this.relayExtendedPoll(socket, normalized, spec)
+            : socket.sendMessage(normalized, {
+                poll: {
+                  name: question,
+                  values: options,
+                  selectableCount: selectableCount(spec),
+                },
+              }),
+        ),
     );
     if (idempotencyKey) {
       this.idempotency.persistIdempotentResult(
@@ -1816,6 +1833,35 @@ export class WhatsAppService {
         normalized,
         requestFingerprint,
         result,
+      );
+    }
+    return result;
+  }
+
+  /**
+   * Wait briefly for WhatsApp's server ack of a sent message. A rejected
+   * message (e.g. error 479) was never delivered: drop the local copy and
+   * throw, so the caller (and the idempotency record) do not report success.
+   * Without an ack in time the send is treated as successful.
+   */
+  private async confirmAccepted<T>(sending: Promise<T>): Promise<T> {
+    const result: any = await sending;
+    const key = result?.key;
+    if (!key?.id || !this.sendAckTimeoutMs) return result;
+    const outcome = await this.sendAcks.waitFor(key.id, this.sendAckTimeoutMs);
+    if (outcome.ok === false) {
+      this.messageIndexStore.deleteByKey(key);
+      this.storeService?.deleteMessageById(`${key.remoteJid}:${key.id}`);
+      log.warn(
+        { jid: key.remoteJid, id: key.id, code: outcome.code },
+        "WhatsApp rejected a sent message",
+      );
+      throw new Error(describeRejection(outcome.code));
+    }
+    if (outcome.ok === null) {
+      log.warn(
+        { jid: key.remoteJid, id: key.id },
+        "No server ack for a sent message in time; treating it as sent",
       );
     }
     return result;
@@ -1883,16 +1929,18 @@ export class WhatsAppService {
       normalized,
       fingerprintText,
       () =>
-        socket.sendMessage(normalized, {
-          event: {
-            name: event.name,
-            description: event.description,
-            startDate: event.start,
-            endDate: event.end,
-            location: event.location ? { name: event.location } : undefined,
-            extraGuestsAllowed: event.extraGuestsAllowed ?? false,
-          },
-        }),
+        this.confirmAccepted(
+          socket.sendMessage(normalized, {
+            event: {
+              name: event.name,
+              description: event.description,
+              startDate: event.start,
+              endDate: event.end,
+              location: event.location ? { name: event.location } : undefined,
+              extraGuestsAllowed: event.extraGuestsAllowed ?? false,
+            },
+          }),
+        ),
     );
     if (idempotencyKey) {
       this.idempotency.persistIdempotentResult(
@@ -2271,7 +2319,10 @@ export class WhatsAppService {
         operationKey,
         normalized,
         dedupBody,
-        () => socket.sendMessage(normalized, content, sendOptions),
+        () =>
+          this.confirmAccepted(
+            socket.sendMessage(normalized, content, sendOptions),
+          ),
       );
       if (idempotencyKey) {
         this.idempotency.persistIdempotentResult(
@@ -2304,7 +2355,10 @@ export class WhatsAppService {
             operationKey,
             normalized,
             dedupBody,
-            () => socket.sendMessage(normalized, content, sendOptions),
+            () =>
+              this.confirmAccepted(
+                socket.sendMessage(normalized, content, sendOptions),
+              ),
           );
           if (idempotencyKey) {
             this.idempotency.persistIdempotentResult(
@@ -2402,10 +2456,12 @@ export class WhatsAppService {
       ? this.resolveQuotedMessage(replyTo, normalized)
       : undefined;
     const send = () =>
-      this.getSocket().sendMessage(
-        normalized,
-        content,
-        quoted ? { quoted } : undefined,
+      this.confirmAccepted(
+        this.getSocket().sendMessage(
+          normalized,
+          content,
+          quoted ? { quoted } : undefined,
+        ),
       );
     if (options?.idempotencyKey) {
       return await this.executeIdempotentOperation(
@@ -2456,10 +2512,12 @@ export class WhatsAppService {
       ? this.resolveQuotedMessage(replyTo, normalized)
       : undefined;
     const send = () =>
-      this.getSocket().sendMessage(
-        normalized,
-        content,
-        quoted ? { quoted } : undefined,
+      this.confirmAccepted(
+        this.getSocket().sendMessage(
+          normalized,
+          content,
+          quoted ? { quoted } : undefined,
+        ),
       );
     if (options?.idempotencyKey) {
       return await this.executeIdempotentOperation(
