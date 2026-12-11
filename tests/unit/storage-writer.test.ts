@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
-import { StorageWriter } from "../../src/services/storage-writer.js";
+import {
+  nextUnreadCount,
+  StorageWriter,
+} from "../../src/services/storage-writer.js";
 import type { StoreService } from "../../src/providers/store/store-service.js";
 import type {
   StoredChat,
@@ -16,6 +19,7 @@ interface MockStore {
     typeof vi.fn<(...args: unknown[]) => number>
   >;
   upsertChat: ReturnType<typeof vi.fn<(c: StoredChat) => void>>;
+  getChatById: ReturnType<typeof vi.fn<(jid: string) => StoredChat | null>>;
   upsertContact: ReturnType<typeof vi.fn<(c: StoredContact) => void>>;
   upsertGroupMeta: ReturnType<typeof vi.fn<(m: StoredGroupMeta) => void>>;
   replaceGroupParticipants: ReturnType<
@@ -26,7 +30,13 @@ interface MockStore {
 function mockStore(): MockStore {
   const upsertMessage = vi.fn<(m: StoredMessage) => void>();
   const updateMessageContent = vi.fn<(...args: unknown[]) => number>();
-  const upsertChat = vi.fn<(c: StoredChat) => void>();
+  const chats = new Map<string, StoredChat>();
+  const upsertChat = vi.fn<(c: StoredChat) => void>((c) => {
+    chats.set(c.id, c);
+  });
+  const getChatById = vi.fn<(jid: string) => StoredChat | null>(
+    (jid) => chats.get(jid) ?? null,
+  );
   const upsertContact = vi.fn<(c: StoredContact) => void>();
   const upsertGroupMeta = vi.fn<(m: StoredGroupMeta) => void>();
   const replaceGroupParticipants =
@@ -36,6 +46,7 @@ function mockStore(): MockStore {
       upsertMessage,
       updateMessageContent,
       upsertChat,
+      getChatById,
       upsertContact,
       upsertGroupMeta,
       replaceGroupParticipants,
@@ -43,6 +54,7 @@ function mockStore(): MockStore {
     upsertMessage,
     updateMessageContent,
     upsertChat,
+    getChatById,
     upsertContact,
     upsertGroupMeta,
     replaceGroupParticipants,
@@ -166,6 +178,77 @@ describe("StorageWriter.upsertChat", () => {
       conversationTimestamp: { toNumber: () => 1234 },
     });
     expect(store.upsertChat.mock.calls[0][0].timestamp).toBe(1_234_000);
+  });
+});
+
+describe("StorageWriter.upsertChat unread counts and names", () => {
+  const G = "g@g.us";
+  const last = (store: MockStore) => store.upsertChat.mock.lastCall![0];
+
+  it("keeps the stored name when an update has none", () => {
+    const store = mockStore();
+    const writer = buildWriter(store.service);
+    writer.upsertChat({ id: G, subject: "Dolphins" });
+    writer.upsertChat({ id: G, conversationTimestamp: 1800 });
+    expect(last(store).name).toBe("Dolphins");
+  });
+
+  it("replaces a JID placeholder name when a real one arrives", () => {
+    const store = mockStore();
+    const writer = buildWriter(store.service);
+    writer.upsertChat({ id: G });
+    expect(last(store).name).toBe(G);
+    writer.upsertChat({ id: G, name: "Dolphins" });
+    expect(last(store).name).toBe("Dolphins");
+  });
+
+  it("follows a real sequence of chats.update events", () => {
+    const store = mockStore();
+    const writer = buildWriter(store.service);
+    writer.upsertChat({ id: G, subject: "Dolphins", unreadCount: 0 });
+    // two incoming messages
+    writer.upsertChat({ id: G, unreadCount: 1 }, "delta");
+    writer.upsertChat({ id: G, unreadCount: 1 }, "delta");
+    expect(last(store).unread_count).toBe(2);
+    // a message upsert carries no count and must not reset it
+    writer.upsertChat({ id: G, conversationTimestamp: 1900 });
+    expect(last(store).unread_count).toBe(2);
+    // read on the phone
+    writer.upsertChat({ id: G, unreadCount: 0 }, "delta");
+    expect(last(store).unread_count).toBe(0);
+    // marked unread by hand, then a new message
+    writer.upsertChat({ id: G, unreadCount: -1 }, "delta");
+    expect(last(store).unread_count).toBe(-1);
+    writer.upsertChat({ id: G, unreadCount: 1 }, "delta");
+    expect(last(store).unread_count).toBe(1);
+    expect(last(store).name).toBe("Dolphins");
+  });
+
+  it("treats history sync counts as absolute", () => {
+    const store = mockStore();
+    const writer = buildWriter(store.service);
+    writer.upsertChat({ id: G, unreadCount: 3 });
+    writer.upsertChat({ id: G, unreadCount: 5 });
+    expect(last(store).unread_count).toBe(5);
+  });
+
+  it("markChatRead resets the count of a known chat only", () => {
+    const store = mockStore();
+    const writer = buildWriter(store.service);
+    writer.upsertChat({ id: G, unreadCount: 4 });
+    writer.markChatRead(G);
+    expect(last(store).unread_count).toBe(0);
+    const calls = store.upsertChat.mock.calls.length;
+    writer.markChatRead("unknown@g.us");
+    expect(store.upsertChat.mock.calls.length).toBe(calls);
+  });
+});
+
+describe("nextUnreadCount", () => {
+  it("ignores missing and non-numeric values", () => {
+    expect(nextUnreadCount(3, undefined, "delta")).toBe(3);
+    expect(nextUnreadCount(3, null, "absolute")).toBe(3);
+    expect(nextUnreadCount(3, "x", "delta")).toBe(3);
   });
 });
 

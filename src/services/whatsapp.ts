@@ -174,7 +174,8 @@ export class WhatsAppService {
       () => this.getSocketOptional(),
       (chat: any) => this.normalizeChatRecord(chat),
       (msg: any) => this.trackMessage(msg),
-      (chat: any) => this.storage.upsertChat(chat),
+      (chat: any, unreadMode?: "absolute" | "delta") =>
+        this.storage.upsertChat(chat, unreadMode),
       (msg: WAMessage) => this.archiveMessage(msg),
       () => this.getChatCount(),
     );
@@ -1821,6 +1822,9 @@ export class WhatsAppService {
         { err: error, jid: normalized },
         "Read receipts sent but marking the chat read on linked devices failed",
       );
+    }
+    for (const jid of new Set([normalized, last.key.remoteJid])) {
+      this.storage.markChatRead(jid);
     }
     return {
       chatJid: normalized,
