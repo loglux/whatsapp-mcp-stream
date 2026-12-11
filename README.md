@@ -144,7 +144,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `get_message_by_id` | Get a specific message by ID (`jid:id`). |
 | `get_message_context` | Get recent messages around a specific message. |
 | `get_last_interaction` | Get the most recent message for a JID. |
-| `send_message` | Send a text message to a person or group. Optional `reply_to` sends it as a quoted reply. Supports `idempotency_key`. |
+| `send_message` | Send a text message to a person or group. Optional `reply_to` sends it as a quoted reply; in groups, `mentions` @mentions people so they get notified. Supports `idempotency_key`. |
 | `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `max_answers`, `anonymous` and `allow_add_option`). Supports `idempotency_key`. |
 | `send_reaction` | React to a message with an emoji, or remove your reaction with an empty emoji. |
 | `mark_read` | Mark a chat as read: read receipts for incoming messages and the unread mark cleared on your other devices. Optional `message_ids`; by default the latest messages. |
@@ -215,6 +215,10 @@ The server also sends the model short instructions on connect: the ID formats, t
 ### Quoted replies
 
 To reply to a specific message, pass its id from `list_messages` or `search_messages` (`<chat_jid>:<message_id>`) as `reply_to` in `send_message` or `send_media`. The message must be in the same chat; it shows up in WhatsApp as a quoted reply. Older messages that are no longer in memory are quoted from the database, with their stored text as the preview.
+
+### Mentions
+
+In a group, pass `mentions` to `send_message` with the people to notify: a participant JID, a phone number, or their exact name as shown by `get_group_info`. Write `@Name` in the text where the mention should go; the server turns it into a real WhatsApp mention. Mentions that are not in the text are added at the start.
 
 ### Duplicate protection
 

@@ -395,6 +395,14 @@ export function registerMessageTools(
         .describe(
           "Optional message id to reply to (quoted reply), as returned by list_messages / search_messages (<chat_jid>:<message_key_id>). Must be a message from the same chat.",
         ),
+      mentions: z
+        .array(z.string().trim().min(1))
+        .min(1)
+        .max(50)
+        .optional()
+        .describe(
+          'Group chats only: people to @mention so they get notified. Each entry is a participant JID, a phone number or their exact name as shown by get_group_info. Write "@Name" in the message where the mention should appear; mentions not found in the text are added at the start.',
+        ),
       idempotency_key: z
         .string()
         .min(1)
@@ -408,6 +416,7 @@ export function registerMessageTools(
       recipient_jid,
       message,
       reply_to,
+      mentions,
       idempotency_key,
     }): Promise<CallToolResult> => {
       try {
@@ -424,7 +433,7 @@ export function registerMessageTools(
         const sentMessage = await whatsappService.sendMessageWithOptions(
           recipient_jid,
           message,
-          { idempotencyKey: idempotency_key, replyTo: reply_to },
+          { idempotencyKey: idempotency_key, replyTo: reply_to, mentions },
         );
         const messageId =
           sentMessage?.key?.remoteJid && sentMessage?.key?.id
@@ -439,6 +448,7 @@ export function registerMessageTools(
           deduplicated: Boolean(sentMessage?.__deduplicated),
           idempotencyKey: idempotency_key || null,
           replyTo: reply_to || null,
+          mentions: mentions || null,
         };
         log.info(
           {

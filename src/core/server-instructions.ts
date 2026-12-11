@@ -14,6 +14,7 @@ IDs
 Typical flows
 - Catch up: get_unread_digest shows unread chats with their new messages; for more context use list_messages. Answer with send_message (in groups use reply_to so it is clear what you answer), then mark_read.
 - Find something: search_messages (optionally with chat_id), then get_message_context around a hit.
+- Mentions in groups: send_message with mentions (names from get_group_info) and "@Name" in the text.
 - Polls: send_poll, later get_poll_results with the returned messageId.
 - Media: download_media reads an incoming file; send_media sends one; stage_media saves a file once to send it to several chats.
 
