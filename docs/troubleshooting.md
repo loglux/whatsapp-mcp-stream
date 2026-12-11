@@ -15,7 +15,7 @@ services:
 
 **Slow responses.** Each `/mcp` request is logged in `logs/mcp-whatsapp.log` from entry to HTTP `finish` / `close`. Use these entries to tell whether the time is spent in this server or in the gateway or client.
 
-**A poll is "sent" but never appears, with error 479 in the event log.** WhatsApp refuses polls with extra settings (anonymous, added options, limits, end time) in the "Message yourself" chat. Send them to a real chat.
+**"WhatsApp rejected the message (error 479)".** WhatsApp refused this kind of message in this chat. A common case: polls with extra settings (anonymous, added options, limits, end time) cannot be sent to the "Message yourself" chat; send them to a real chat. Other codes are shown the same way; the message was not delivered and is not kept in the archive.
 
 **The assistant does not see new tools after an upgrade.** MCP clients cache the tool list. Reconnect the client to the server.
 

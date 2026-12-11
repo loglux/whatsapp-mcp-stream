@@ -46,3 +46,5 @@ The timings are configurable; see [Configuration](configuration.md#recovery).
 ## Duplicate protection
 
 `send_message`, `send_media`, `send_poll` and `send_event` accept an optional `idempotency_key`: repeating a request with the same key returns the original result instead of sending again (kept for 24 hours, `WA_IDEMPOTENCY_TTL_MS`). For `send_message`, `send_poll` and `send_event`, an identical send to the same chat within 45 seconds (`WA_SEND_DEDUP_WINDOW_MS`) is also suppressed without a key. This protects against clients that retry on timeouts. Scheduled messages use their own key per job.
+
+After sending, these tools wait briefly for WhatsApp's server acknowledgement (`WA_SEND_ACK_TIMEOUT_MS`, default 3 s). If WhatsApp rejects the message, the tool returns an error with the code and a short explanation, no idempotency record is stored, and the message is not archived.
