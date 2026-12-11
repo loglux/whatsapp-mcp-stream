@@ -113,6 +113,11 @@ const TOOL_EXECUTION_METADATA: Record<string, ExecutionMetadata> = {
     destructiveHint: false,
     openWorldHint: true,
   },
+  get_unread_digest: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   get_poll_results: {
     readOnlyHint: true,
     idempotentHint: true,

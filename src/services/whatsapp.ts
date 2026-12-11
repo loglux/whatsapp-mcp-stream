@@ -40,6 +40,7 @@ import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
+import { combineUnread, pickUnreadMessages } from "../core/unread-digest.js";
 import {
   buildQuotedFromStored,
   checkDeletable,
@@ -1230,6 +1231,70 @@ export class WhatsAppService {
 
   private getSocketOptional(): any | null {
     return this.client.getSocketOptional();
+  }
+
+  /**
+   * Chats with unread messages, newest first, each with its latest unread
+   * incoming messages. LID/PN aliases of one chat are merged. Counts come
+   * from WhatsApp's own unread state as tracked in the database.
+   */
+  getUnreadDigest(
+    maxChats = 20,
+    messagesPerChat = 5,
+  ): {
+    chats: Array<{
+      id: string;
+      name: string;
+      isGroup: boolean;
+      unreadCount: number | null;
+      markedUnread: boolean;
+      timestamp: number;
+      messages: Array<SimpleMessage & { senderName: string | null }>;
+    }>;
+    totalChats: number;
+  } {
+    const stored = this.storeService?.listUnreadChats(500) || [];
+    const groups = new Map<string, typeof stored>();
+    for (const chat of stored) {
+      const canonical = this.jidResolver.resolveCanonicalChatId(chat.id);
+      groups.set(canonical, [...(groups.get(canonical) || []), chat]);
+    }
+    const chats = [...groups.entries()].map(([canonical, entries]) => {
+      const related = new Set<string>([canonical]);
+      for (const e of entries) {
+        related.add(e.id);
+        for (const j of this.jidResolver.getRelatedJids(e.id)) related.add(j);
+      }
+      const unread = combineUnread(entries.map((e) => e.unread_count));
+      const recent = [...related].flatMap(
+        (jid) =>
+          this.storeService?.listMessages(jid, messagesPerChat * 4) || [],
+      );
+      const messages = pickUnreadMessages(recent, unread, messagesPerChat).map(
+        (m) => ({
+          ...mapStoredMessage(m),
+          senderName: this.contactPresenter.getBestContactName(m.from),
+        }),
+      );
+      const isGroup = canonical.endsWith("@g.us");
+      const name =
+        this.contactPresenter.getBestChatName(
+          [...related],
+          canonical,
+          entries[0].name,
+        ) || canonical;
+      return {
+        id: canonical,
+        name,
+        isGroup,
+        unreadCount: unread > 0 ? unread : null,
+        markedUnread: unread < 0,
+        timestamp: Math.max(...entries.map((e) => e.timestamp || 0)),
+        messages,
+      };
+    });
+    chats.sort((a, b) => b.timestamp - a.timestamp);
+    return { chats: chats.slice(0, maxChats), totalChats: chats.length };
   }
 
   async listChats(

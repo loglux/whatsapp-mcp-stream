@@ -12,7 +12,7 @@ IDs
 - Messages are "<chat_jid>:<message_key_id>", exactly as returned by list_messages, search_messages and the send tools. Pass that string unchanged to reply_to, send_reaction, edit_message, delete_message, mark_read, get_message_by_id, get_message_context and get_poll_results.
 
 Typical flows
-- Catch up: list_chats, then list_messages for a chat, then send_message (in groups use reply_to so it is clear what you answer), then mark_read.
+- Catch up: get_unread_digest shows unread chats with their new messages; for more context use list_messages. Answer with send_message (in groups use reply_to so it is clear what you answer), then mark_read.
 - Find something: search_messages (optionally with chat_id), then get_message_context around a hit.
 - Polls: send_poll, later get_poll_results with the returned messageId.
 - Media: download_media reads an incoming file; send_media sends one; stage_media saves a file once to send it to several chats.

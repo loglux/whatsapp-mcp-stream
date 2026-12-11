@@ -91,6 +91,25 @@ describe("MessageStore chats", () => {
     });
     expect(store.getChatById("x@s.whatsapp.net")?.timestamp).toBe(200);
   });
+
+  it("lists unread and marked-unread chats, newest first, without status", () => {
+    const chat = (id: string, unread: number, ts: number) =>
+      store.upsertChat({
+        id,
+        name: id,
+        is_group: 0,
+        unread_count: unread,
+        timestamp: ts,
+      });
+    chat("read@s.whatsapp.net", 0, 500);
+    chat("two@s.whatsapp.net", 2, 300);
+    chat("marked@lid", -1, 400);
+    chat("status@broadcast", 7, 900);
+    expect(store.listUnreadChats(10).map((c) => c.id)).toEqual([
+      "marked@lid",
+      "two@s.whatsapp.net",
+    ]);
+  });
 });
 
 describe("MessageStore messages", () => {
