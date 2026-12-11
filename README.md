@@ -150,6 +150,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `mark_read` | Mark a chat as read: read receipts for incoming messages and the unread mark cleared on your other devices. Optional `message_ids`; by default the latest messages. |
 | `edit_message` | Edit the text of your own text message (WhatsApp allows this within 15 minutes of sending). |
 | `delete_message` | Delete your own message for everyone (WhatsApp allows this within about 2.5 days). Cannot be undone; also removed from the local archive. |
+| `get_unread_digest` | Unread chats in one call: newest first, each with its latest unread messages and sender names. |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
 #### Polls
@@ -203,7 +204,7 @@ Things you can ask an assistant connected to this server, and the tools it uses:
 
 | You ask | Tools |
 | --- | --- |
-| "What's new in the family group? Reply to Anna's question and mark it read." | `list_chats` → `list_messages` → `send_message` with `reply_to` → `mark_read` |
+| "What's new? Reply to Anna's question in the family group and mark it read." | `get_unread_digest` → `send_message` with `reply_to` → `mark_read` |
 | "Find where we agreed on the venue." | `search_messages` → `get_message_context` |
 | "Ask the group which day suits them, then tell me the result tomorrow." | `send_poll` → `get_poll_results` |
 | "Fix the typo in my last message" / "Delete that message." | `list_messages` → `edit_message` / `delete_message` |

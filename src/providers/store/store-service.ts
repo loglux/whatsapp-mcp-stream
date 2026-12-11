@@ -100,6 +100,10 @@ export class StoreService {
     return this.messageStore ? this.messageStore.listChats(limit) : [];
   }
 
+  listUnreadChats(limit = 50): StoredChat[] {
+    return this.messageStore ? this.messageStore.listUnreadChats(limit) : [];
+  }
+
   getChatById(jid: string): StoredChat | null {
     return this.messageStore ? this.messageStore.getChatById(jid) : null;
   }

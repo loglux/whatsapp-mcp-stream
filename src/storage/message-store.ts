@@ -439,6 +439,18 @@ export class MessageStore {
     return stmt.all(limit);
   }
 
+  /** Chats with unread messages or marked unread (-1), newest first. */
+  listUnreadChats(limit = 50): StoredChat[] {
+    const stmt = this.db.prepare(
+      `SELECT id, name, is_group, unread_count, timestamp
+       FROM chats
+       WHERE unread_count <> 0 AND id <> 'status@broadcast'
+       ORDER BY timestamp DESC
+       LIMIT ?`,
+    );
+    return stmt.all(limit);
+  }
+
   getChatById(jid: string): StoredChat | null {
     const stmt = this.db.prepare(
       `SELECT id, name, is_group, unread_count, timestamp FROM chats WHERE id = ?`,
