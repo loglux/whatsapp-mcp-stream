@@ -40,6 +40,7 @@ import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
+import { applyMentionTokens, resolveMentions } from "../core/mentions.js";
 import { combineUnread, pickUnreadMessages } from "../core/unread-digest.js";
 import {
   buildQuotedFromStored,
@@ -2008,24 +2009,65 @@ export class WhatsAppService {
     });
   }
 
+  /**
+   * Resolve mentions for a group message: match each requested person to a
+   * group participant and put the mention tokens into the text.
+   */
+  async prepareMentions(
+    groupJid: string,
+    text: string,
+    mentions: string[],
+  ): Promise<{ text: string; jids: string[]; names: (string | null)[] }> {
+    if (!groupJid.endsWith("@g.us")) {
+      throw new Error("Mentions are only supported in group chats");
+    }
+    const info = await this.getGroupInfo(groupJid);
+    const participants = (info?.participants || []).map((p: any) => ({
+      id: String(p.id),
+      phoneNumber: p.phoneNumber || p.pn || null,
+      name: p.name || p.notify || null,
+    }));
+    const resolved = resolveMentions(participants, mentions);
+    return {
+      text: applyMentionTokens(text, resolved),
+      jids: resolved.map((m) => m.jid),
+      names: resolved.map((m) => m.name),
+    };
+  }
+
   async sendMessageWithOptions(
     jid: string,
-    message: string,
-    options?: { idempotencyKey?: string | null; replyTo?: string | null },
+    rawMessage: string,
+    options?: {
+      idempotencyKey?: string | null;
+      replyTo?: string | null;
+      mentions?: string[] | null;
+    },
   ): Promise<any> {
     const socket = this.getSocket();
     const normalized = this.jidResolver.resolveLookupJid(jid);
     const isGroup = normalized.endsWith("@g.us");
+    const prepared = options?.mentions?.length
+      ? await this.prepareMentions(normalized, rawMessage, options.mentions)
+      : null;
+    const message = prepared ? prepared.text : rawMessage;
+    const mentionJids = prepared?.jids;
     const replyTo = options?.replyTo?.trim() || null;
     const quoted = replyTo
       ? this.resolveQuotedMessage(replyTo, normalized)
       : undefined;
     const sendOptions = quoted ? { quoted } : undefined;
+    const content = mentionJids?.length
+      ? { text: message, mentions: mentionJids }
+      : { text: message };
     // A reply to a different message is a different request: keep it apart
     // from a plain send in the duplicate window and the idempotency check.
-    const dedupBody = quoted
-      ? `${message}\u0000reply_to:${quoted.key.remoteJid}:${quoted.key.id}`
-      : message;
+    const dedupBody =
+      message +
+      (quoted
+        ? `\u0000reply_to:${quoted.key.remoteJid}:${quoted.key.id}`
+        : "") +
+      (mentionJids?.length ? `\u0000mentions:${mentionJids.join(",")}` : "");
     const dedupKey = this.idempotency.buildSendDedupKey(normalized, dedupBody);
     const idempotencyKey = options?.idempotencyKey?.trim() || null;
     const requestFingerprint = this.idempotency.buildRequestFingerprint(
@@ -2067,7 +2109,7 @@ export class WhatsAppService {
         operationKey,
         normalized,
         dedupBody,
-        () => socket.sendMessage(normalized, { text: message }, sendOptions),
+        () => socket.sendMessage(normalized, content, sendOptions),
       );
       if (idempotencyKey) {
         this.idempotency.persistIdempotentResult(
@@ -2100,8 +2142,7 @@ export class WhatsAppService {
             operationKey,
             normalized,
             dedupBody,
-            () =>
-              socket.sendMessage(normalized, { text: message }, sendOptions),
+            () => socket.sendMessage(normalized, content, sendOptions),
           );
           if (idempotencyKey) {
             this.idempotency.persistIdempotentResult(
