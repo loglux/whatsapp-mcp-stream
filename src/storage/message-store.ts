@@ -703,7 +703,8 @@ export class MessageStore {
            c.id,
            CASE
              WHEN c.id = 'status@broadcast' THEN 'Status Updates'
-             WHEN TRIM(COALESCE(c.name, '')) != '' THEN c.name
+             WHEN TRIM(COALESCE(c.name, '')) != '' AND c.name != c.id THEN c.name
+             WHEN TRIM(COALESCE(gm.subject, '')) != '' THEN gm.subject
              WHEN TRIM(COALESCE(ct_pn.name, '')) != '' THEN ct_pn.name
              WHEN TRIM(COALESCE(ct_pn.pushname, '')) != '' THEN ct_pn.pushname
              WHEN lm.pn_number IS NOT NULL THEN lm.pn_number
@@ -725,6 +726,7 @@ export class MessageStore {
             ORDER BY timestamp DESC LIMIT 1) AS last_message_has_media
          FROM chats c
          LEFT JOIN contacts ct ON ct.jid = c.id
+         LEFT JOIN group_metadata gm ON gm.jid = c.id
          LEFT JOIN lid_mappings lm ON lm.lid_jid = c.id
          LEFT JOIN contacts ct_pn ON ct_pn.jid = lm.pn_jid
        )
@@ -744,7 +746,8 @@ export class MessageStore {
            c.id,
            CASE
              WHEN c.id = 'status@broadcast' THEN 'Status Updates'
-             WHEN TRIM(COALESCE(c.name, '')) != '' THEN c.name
+             WHEN TRIM(COALESCE(c.name, '')) != '' AND c.name != c.id THEN c.name
+             WHEN TRIM(COALESCE(gm.subject, '')) != '' THEN gm.subject
              WHEN TRIM(COALESCE(ct_pn.name, '')) != '' THEN ct_pn.name
              WHEN TRIM(COALESCE(ct_pn.pushname, '')) != '' THEN ct_pn.pushname
              WHEN lm.pn_number IS NOT NULL THEN lm.pn_number
@@ -757,6 +760,7 @@ export class MessageStore {
            END AS display_name
          FROM chats c
          LEFT JOIN contacts ct ON ct.jid = c.id
+         LEFT JOIN group_metadata gm ON gm.jid = c.id
          LEFT JOIN lid_mappings lm ON lm.lid_jid = c.id
          LEFT JOIN contacts ct_pn ON ct_pn.jid = lm.pn_jid
        )

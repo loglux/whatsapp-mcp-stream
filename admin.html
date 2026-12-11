@@ -284,6 +284,38 @@
             }
         }
 
+        /* Notifications */
+        select {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.12);
+            color: inherit;
+        }
+        select option { color: #222; }
+        .chip-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 8px; }
+        .chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.18); font-size: 13px;
+        }
+        .chip button {
+            width: auto; padding: 0 4px; margin: 0; background: none;
+            border: none; color: inherit; cursor: pointer; font-size: 14px;
+        }
+        .chip-picker { margin-top: 8px; position: relative; }
+        .chip-results { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+        .chip-results button { text-align: left; width: 100%; }
+        .notify-feed {
+            display: flex; flex-direction: column; gap: 6px;
+            max-height: 260px; overflow-y: auto; font-size: 13px;
+        }
+        .notify-item {
+            padding: 6px 10px; border-radius: 8px;
+            background: rgba(255, 255, 255, 0.10);
+        }
+
         /* Chat viewer */
         .chat-layout {
             display: flex;
@@ -581,6 +613,7 @@
         <div class="tabs">
             <button class="tab-btn active" data-tab="settingsTab" onclick="openTab('settingsTab', this)">Settings</button>
             <button class="tab-btn" data-tab="chatsTab" onclick="openTab('chatsTab', this); initChatsTab()">Chats</button>
+            <button class="tab-btn" data-tab="notifyTab" onclick="openTab('notifyTab', this); initNotifyTab()">Notifications</button>
             <button class="tab-btn" data-tab="exportTab" onclick="openTab('exportTab', this)">Export</button>
             <button class="tab-btn" data-tab="statusTab" onclick="openTab('statusTab', this)">Status</button>
         </div>
@@ -645,6 +678,69 @@
                 <div class="row stretch" style="margin-top: 16px;">
                     <span id="settingsStatus"></span>
                     <button id="saveSettingsBtn" onclick="saveSettings()">Save Settings</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="notifyTab" class="tab-panel">
+            <div class="settings">
+                <div class="panel-title">Notifications</div>
+                <div class="hint" style="margin-bottom:12px;">New incoming messages that pass these filters are streamed to <code>/api/events</code>, where an assistant or a script can pick them up.</div>
+                <div class="settings-grid">
+                    <div class="field">
+                        <label>Status</label>
+                        <div class="row">
+                            <label style="display:flex; align-items:center; gap:8px;">
+                                <input id="notifyEnabled" type="checkbox">
+                                Notifications enabled
+                            </label>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="notifyScope">Which chats</label>
+                        <select id="notifyScope">
+                            <option value="all">All direct chats (+ groups by rule)</option>
+                            <option value="selected">Only the chosen chats below</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="notifyGroups">Group messages</label>
+                        <select id="notifyGroups">
+                            <option value="mentions">Only when I am @mentioned</option>
+                            <option value="all">All messages</option>
+                            <option value="none">None</option>
+                        </select>
+                        <div class="hint">Applies with "All direct chats". Chosen chats always notify.</div>
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:16px;">
+                    <label>Always notify these chats</label>
+                    <div id="notifyChats" class="chip-list"></div>
+                    <div class="chip-picker">
+                        <input type="text" placeholder="Search a chat or group to add..." oninput="searchNotifyChats(this.value, 'chats')">
+                        <div class="chip-results" id="notifyChatsResults"></div>
+                    </div>
+                </div>
+
+                <div class="field" style="margin-top:16px;">
+                    <label>The assistant may reply on its own in</label>
+                    <div class="hint" style="margin-bottom:6px;">Only you can change this list; the assistant can read it but not edit it. Messages in these chats are marked <code>autoReplyAllowed</code>. Keep it short.</div>
+                    <div id="notifyAutoReply" class="chip-list"></div>
+                    <div class="chip-picker">
+                        <input type="text" placeholder="Search a chat to allow..." oninput="searchNotifyChats(this.value, 'auto_reply_chats')">
+                        <div class="chip-results" id="notifyAutoReplyResults"></div>
+                    </div>
+                </div>
+
+                <div class="row stretch" style="margin-top: 16px;">
+                    <span id="notifyStatus"></span>
+                    <button onclick="saveNotifySettings()">Save Notifications</button>
+                </div>
+
+                <div class="field" style="margin-top:20px;">
+                    <label>Live: recent notifications</label>
+                    <div id="notifyFeed" class="notify-feed"><div class="hint">Waiting for new messages...</div></div>
                 </div>
             </div>
         </div>
@@ -834,6 +930,105 @@
             }
         }
 
+        let notifySettings = null;
+        let notifySource = null;
+        let notifySearchTimer = null;
+
+        function renderNotifyChips() {
+            const names = notifySettings.chat_names || {};
+            for (const [key, elId] of [['chats', 'notifyChats'], ['auto_reply_chats', 'notifyAutoReply']]) {
+                const el = document.getElementById(elId);
+                const list = notifySettings[key] || [];
+                el.innerHTML = list.length
+                    ? list.map(jid => `<span class="chip">${escHtml(names[jid] || jid)}<button title="Remove" data-action="remove-notify" data-key="${escHtml(key)}" data-jid="${escHtml(jid)}">✕</button></span>`).join('')
+                    : '<span class="hint">None</span>';
+            }
+        }
+
+        async function initNotifyTab() {
+            try {
+                notifySettings = await apiRequest('/api/notifications/settings');
+                document.getElementById('notifyEnabled').checked = notifySettings.enabled;
+                document.getElementById('notifyScope').value = notifySettings.scope;
+                document.getElementById('notifyGroups').value = notifySettings.groups;
+                renderNotifyChips();
+            } catch (error) {
+                logMessage('Failed to load notification settings', 'error');
+            }
+            if (!notifySource && window.EventSource) {
+                notifySource = new EventSource(`${API_BASE}/api/events?since=0`);
+                notifySource.addEventListener('message', (e) => {
+                    const ev = JSON.parse(e.data);
+                    const feed = document.getElementById('notifyFeed');
+                    if (feed.querySelector('.hint')) feed.innerHTML = '';
+                    const item = document.createElement('div');
+                    item.className = 'notify-item';
+                    const where = ev.isGroup ? `${ev.chatName} · ${ev.senderName || ev.senderId}` : ev.chatName;
+                    const flags = [ev.mentionsMe ? '@you' : '', ev.autoReplyAllowed ? 'auto-reply' : ''].filter(Boolean).join(' · ');
+                    item.innerHTML = `<b>${escHtml(where)}</b> <span class="hint">${new Date(ev.timestamp).toLocaleTimeString()}${flags ? ' · ' + escHtml(flags) : ''}</span><br>${escHtml(ev.text || '[' + ev.type + ']')}`;
+                    feed.prepend(item);
+                    while (feed.children.length > 20) feed.lastChild.remove();
+                });
+            }
+        }
+
+        function searchNotifyChats(query, key) {
+            clearTimeout(notifySearchTimer);
+            const resultsEl = document.getElementById(key === 'chats' ? 'notifyChatsResults' : 'notifyAutoReplyResults');
+            if (!query.trim()) { resultsEl.innerHTML = ''; return; }
+            notifySearchTimer = setTimeout(async () => {
+                try {
+                    const data = await apiRequest(`/api/chats?limit=8&q=${encodeURIComponent(query.trim())}`);
+                    resultsEl.innerHTML = (data.chats || []).map(c =>
+                        `<button data-action="add-notify" data-key="${escHtml(key)}" data-jid="${escHtml(c.id)}" data-name="${escHtml(c.display_name)}">${c.is_group ? '👥' : '👤'} ${escHtml(c.display_name)}</button>`
+                    ).join('') || '<span class="hint">No chats found</span>';
+                } catch (_e) { resultsEl.innerHTML = ''; }
+            }, 250);
+        }
+
+        // Chat names come from other people: never build handlers from them.
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            const { action, key, jid, name } = btn.dataset;
+            if (key !== 'chats' && key !== 'auto_reply_chats') return;
+            if (action === 'add-notify') addNotifyChat(key, jid, name);
+            if (action === 'remove-notify') removeNotifyChat(key, jid);
+        });
+
+        function addNotifyChat(key, jid, name) {
+            const list = notifySettings[key] || [];
+            if (!list.includes(jid)) list.push(jid);
+            notifySettings[key] = list;
+            notifySettings.chat_names = { ...(notifySettings.chat_names || {}), [jid]: name };
+            document.getElementById(key === 'chats' ? 'notifyChatsResults' : 'notifyAutoReplyResults').innerHTML = '';
+            renderNotifyChips();
+        }
+
+        function removeNotifyChat(key, jid) {
+            notifySettings[key] = (notifySettings[key] || []).filter(j => j !== jid);
+            renderNotifyChips();
+        }
+
+        async function saveNotifySettings() {
+            const status = document.getElementById('notifyStatus');
+            status.textContent = 'Saving...';
+            try {
+                notifySettings = await apiRequest('/api/notifications/settings', 'POST', {
+                    enabled: document.getElementById('notifyEnabled').checked,
+                    scope: document.getElementById('notifyScope').value,
+                    groups: document.getElementById('notifyGroups').value,
+                    chats: notifySettings.chats,
+                    auto_reply_chats: notifySettings.auto_reply_chats,
+                });
+                renderNotifyChips();
+                status.textContent = 'Saved';
+                logMessage('Notification settings updated', 'success');
+            } catch (error) {
+                status.textContent = 'Save failed';
+            }
+        }
+
         async function loadSettings() {
             try {
                 const data = await apiRequest('/api/settings');
@@ -998,7 +1193,8 @@
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
         function fmtChatTime(ts) {

@@ -261,3 +261,57 @@ describe("/api/events", () => {
     }
   });
 });
+
+describe("notification tools", () => {
+  it("change filters but never the auto-reply list", async () => {
+    const { Client } = await import(
+      "@modelcontextprotocol/sdk/client/index.js"
+    );
+    const { InMemoryTransport } = await import(
+      "@modelcontextprotocol/sdk/inMemory.js"
+    );
+    const { McpServer } = await import(
+      "@modelcontextprotocol/sdk/server/mcp.js"
+    );
+    const { registerNotificationTools } = await import(
+      "../../src/tools/notifications.js"
+    );
+    const h = hub();
+    h.updateSettings({ auto_reply_chats: [ANNA] }, { allowAutoReply: true });
+    const server = new McpServer({ name: "t", version: "1" });
+    registerNotificationTools(server, { notifications: h } as any);
+    const client = new Client({ name: "c", version: "1" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+
+    await client.callTool({
+      name: "update_notification_settings",
+      arguments: { add_chats: [GROUP], groups: "none" },
+    });
+    // An extra key is not part of the schema and must not get through.
+    await client.callTool({
+      name: "update_notification_settings",
+      arguments: { auto_reply_chats: [GROUP, "x@s.whatsapp.net"] } as any,
+    });
+    expect(h.getSettings()).toMatchObject({
+      chats: [GROUP],
+      groups: "none",
+      auto_reply_chats: [ANNA],
+    });
+
+    await client.callTool({
+      name: "update_notification_settings",
+      arguments: { remove_chats: [GROUP] },
+    });
+    expect(h.getSettings().chats).toEqual([]);
+
+    const shown = await client.callTool({
+      name: "get_notification_settings",
+      arguments: {},
+    });
+    expect((shown.content as any)[0].text).toContain(ANNA);
+
+    await client.close();
+    await server.close();
+  });
+});

@@ -11,6 +11,7 @@ Set these in `docker-compose.yml` (or a local `docker-compose.override.yml`).
 | `SESSION_DIR` | `./whatsapp-sessions/baileys` | Session directory (keys and, by default, the message database). |
 | `DB_PATH` | `<SESSION_DIR>/store.sqlite` | Message database. |
 | `MEDIA_DIR` | `./media` | Media files. |
+| `NOTIFICATIONS_PATH` | `<MEDIA_DIR>/notifications.json` | Notification filters (see [Notifications](tools/notifications.md)). |
 | `SETTINGS_PATH` | `<MEDIA_DIR>/settings.json` | Runtime settings file. |
 | `FFMPEG_PATH` | system `ffmpeg` | Used to convert audio for voice messages. |
 

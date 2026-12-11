@@ -19,8 +19,17 @@ export function registerEventRoutes(
   app: express.Express,
   hub: NotificationHub,
 ): void {
+  const withNames = () => {
+    const settings = hub.getSettings();
+    const chat_names: Record<string, string> = {};
+    for (const jid of [...settings.chats, ...settings.auto_reply_chats]) {
+      chat_names[jid] = hub.chatName(jid);
+    }
+    return { ...settings, chat_names };
+  };
+
   app.get("/api/notifications/settings", (_req: Request, res: Response) => {
-    res.json(hub.getSettings());
+    res.json(withNames());
   });
 
   app.post(
@@ -28,7 +37,10 @@ export function registerEventRoutes(
     express.json({ limit: "256kb" }),
     (req: Request, res: Response) => {
       try {
-        res.json(hub.updateSettings(req.body ?? {}, { allowAutoReply: true }));
+        const { chat_names: _ignored, ...patch } = req.body ?? {};
+        void _ignored;
+        hub.updateSettings(patch, { allowAutoReply: true });
+        res.json(withNames());
       } catch (error) {
         res.status(400).json({
           error: error instanceof Error ? error.message : String(error),

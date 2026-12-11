@@ -182,6 +182,15 @@ export class NotificationHub {
     return this.getSettings();
   }
 
+  /** Display name of a chat, for showing settings to people. */
+  chatName(jid: string): string {
+    const canonical = this.deps.canonicalJid(jid);
+    const aliases = [
+      ...new Set([jid, canonical, ...this.deps.relatedJids(jid)]),
+    ];
+    return this.deps.chatName(canonical, aliases) || jid;
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

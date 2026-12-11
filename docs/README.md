@@ -17,6 +17,7 @@ For people setting up and using whatsapp-mcp-stream. The same pages are served t
 | [Events](tools/events.md) | `send_event`, `get_event_responses` |
 | [Media](tools/media.md) | `send_media`, `stage_media`, `download_media`, upload API |
 | [Chats and contacts](tools/chats-contacts.md) | `list_chats`, `list_groups`, `list_system_chats`, `get_chat_by_id`, `get_chat_by_contact`, `get_direct_chat_by_contact_number`, `search_contacts`, `resolve_contact`, `get_contact_by_id`, `get_profile_pic`, `get_group_info`, group audit tools |
+| [Notifications](tools/notifications.md) | `/api/events` stream, `get_notification_settings`, `update_notification_settings` |
 | [Account](tools/account.md) | `get_qr_code`, `check_auth_status`, `logout`, `force_resync`, `ping` |
 
 ## Running it

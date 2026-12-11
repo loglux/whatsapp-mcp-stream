@@ -11,6 +11,7 @@ What an assistant can do through it:
 - **Edit or delete** your own messages
 - **Polls** (anonymous, limited answers, added options, end time) and **events** with going / not going / maybe, with results by name
 - **Schedule** messages for later
+- **Notifications**: a live stream of new incoming messages, filtered by chat, for assistants and scripts
 - **Media**: send and download images, video, audio and documents
 - **Audit groups**: shared members, members without a direct chat or missing from contacts
 
@@ -64,7 +65,7 @@ Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/loglux/what
 
 ## Tools
 
-37 tools. The [tool reference](docs/README.md#tool-reference) has parameters, limits and examples; [Workflows](docs/workflows.md) shows how they fit together.
+39 tools. The [tool reference](docs/README.md#tool-reference) has parameters, limits and examples; [Workflows](docs/workflows.md) shows how they fit together.
 
 | Area | Tools |
 | --- | --- |
@@ -74,6 +75,7 @@ Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/loglux/what
 | [Events](docs/tools/events.md) | `send_event`, `get_event_responses` |
 | [Media](docs/tools/media.md) | `send_media`, `stage_media`, `download_media` |
 | [Chats and contacts](docs/tools/chats-contacts.md) | `list_chats`, `list_groups`, `list_system_chats`, `get_chat_by_id`, `get_chat_by_contact`, `get_direct_chat_by_contact_number`, `search_contacts`, `resolve_contact`, `get_contact_by_id`, `get_profile_pic`, `get_group_info`, `analyze_group_overlaps`, `find_members_without_direct_chat`, `find_members_not_in_contacts`, `run_group_audit` |
+| [Notifications](docs/tools/notifications.md) | `get_notification_settings`, `update_notification_settings`, plus the `/api/events` stream |
 | [Account](docs/tools/account.md) | `get_qr_code`, `check_auth_status`, `logout`, `force_resync`, `ping` |
 
 ![A poll in a group chat and what get_poll_results returns for it](screenshots/polls.svg)
