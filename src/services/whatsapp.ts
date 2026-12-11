@@ -1,6 +1,12 @@
 import fs from "fs";
 import path from "path";
-import axios from "axios";
+import os from "node:os";
+import { fetchRemoteMedia } from "../utils/safe-fetch.js";
+import {
+  getSessionDir,
+  resolveConfigFilePath,
+  resolveReadableMediaPath,
+} from "../utils/media-paths.js";
 import { fileTypeFromBuffer } from "file-type";
 import { log } from "../utils/logger.js";
 import { mapContact, mapMessage, mapStoredMessage } from "../core/mappers.js";
@@ -121,9 +127,7 @@ export class WhatsAppService {
   );
 
   constructor() {
-    const baseDir =
-      process.env.SESSION_DIR ||
-      path.join(process.cwd(), "whatsapp-sessions", "baileys");
+    const baseDir = getSessionDir();
     this.sessionDir = baseDir;
     this.dbPath =
       process.env.DB_PATH || path.join(this.sessionDir, "store.sqlite");
@@ -173,12 +177,10 @@ export class WhatsAppService {
       getOwnAccount,
     );
     this.notifications = new NotificationHub({
-      settingsPath:
-        process.env.NOTIFICATIONS_PATH ||
-        path.join(
-          process.env.MEDIA_DIR || path.join(process.cwd(), "media"),
-          "notifications.json",
-        ),
+      settingsPath: resolveConfigFilePath(
+        process.env.NOTIFICATIONS_PATH,
+        "notifications.json",
+      ),
       ownIds: () => {
         const own = getOwnAccount();
         return [own.id, own.lid, this.ownJid].filter((id): id is string =>
@@ -2427,8 +2429,7 @@ export class WhatsAppService {
     let filename: string | undefined;
 
     if (input.startsWith("http://") || input.startsWith("https://")) {
-      const resp = await axios.get(input, { responseType: "arraybuffer" });
-      buffer = Buffer.from(resp.data);
+      buffer = await fetchRemoteMedia(input);
       const detected = await fileTypeFromBuffer(buffer);
       if (detected) {
         mimetype = detected.mime;
@@ -2443,8 +2444,11 @@ export class WhatsAppService {
         }
       }
     } else {
-      buffer = fs.readFileSync(input);
-      filename = path.basename(input);
+      // Callers (the media tools) already confine the path; this is the second
+      // line of defence. Temp files made for voice notes are allowed too.
+      const safePath = resolveReadableMediaPath(input, [os.tmpdir()]);
+      buffer = fs.readFileSync(safePath);
+      filename = path.basename(safePath);
       const detected = await fileTypeFromBuffer(buffer);
       if (detected) {
         mimetype = detected.mime;

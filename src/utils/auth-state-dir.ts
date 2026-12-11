@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { CONFIG_SUBDIR } from "./media-paths.js";
 
 /**
  * Removes the Baileys auth state from `sessionDir` but keeps the message DB
@@ -14,7 +15,8 @@ export function clearAuthState(sessionDir: string, dbPath: string): string[] {
     return [];
   }
 
-  const keep = new Set<string>();
+  // Runtime settings live in <sessionDir>/config and must survive a logout.
+  const keep = new Set<string>([CONFIG_SUBDIR]);
   if (path.dirname(path.resolve(dbPath)) === path.resolve(sessionDir)) {
     const base = path.basename(dbPath);
     for (const suffix of ["", "-wal", "-shm", "-journal"]) {

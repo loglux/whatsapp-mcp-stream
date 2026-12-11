@@ -32,7 +32,7 @@ Saves a file to the server's media directory and returns `saved_path`, to use as
 
 ## Local files
 
-The `./files/` directory on the host is mounted at `/app/files`. Drop a file there and send it with `media_path: /app/files/<name>`; no restart needed.
+The `./files/` directory on the host is mounted at `/app/files`. Drop a file there and send it with `media_path: /app/files/<name>`; no restart needed. `media_path` only accepts files inside the media folder or this folder; `media_url` only accepts public `http(s)` addresses (see [Security](../security.md)).
 
 ## Upload API
 

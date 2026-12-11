@@ -3,11 +3,16 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
-import { randomUUID } from "node:crypto";
+import crypto, { randomUUID } from "node:crypto";
 import multer from "multer";
 import qrcode from "qrcode";
 import { WhatsAppService } from "../services/whatsapp.js";
 import { log } from "../utils/logger.js";
+import {
+  RESERVED_CONFIG_FILES,
+  resolveConfigFilePath,
+  writeConfigFile,
+} from "../utils/media-paths.js";
 
 const require = createRequire(import.meta.url);
 const archiver = require("archiver");
@@ -25,13 +30,23 @@ type Settings = {
   auto_select_contact?: boolean;
 };
 
+/** Constant-time comparison so the upload token cannot be guessed byte by byte. */
+function tokensMatch(provided: string, expected: string): boolean {
+  const a = crypto.createHash("sha256").update(provided).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function registerAdminRoutes(
   app: express.Express,
   whatsapp: WhatsAppService,
 ): void {
   const mediaDir = process.env.MEDIA_DIR || path.join(process.cwd(), "media");
-  const settingsPath =
-    process.env.SETTINGS_PATH || path.join(mediaDir, "settings.json");
+  // Kept out of mediaDir, which is served at /media.
+  const settingsPath = resolveConfigFilePath(
+    process.env.SETTINGS_PATH,
+    "settings.json",
+  );
 
   try {
     if (!fs.existsSync(mediaDir)) {
@@ -41,7 +56,44 @@ export function registerAdminRoutes(
     log.warn({ err: error }, "Failed to ensure media directory");
   }
 
-  app.use("/media", express.static(mediaDir));
+  // Staged and downloaded files are other people's content: never let a
+  // browser sniff or run them, and never serve the runtime configuration.
+  const ACTIVE_CONTENT = new Set([
+    ".html",
+    ".htm",
+    ".xhtml",
+    ".svg",
+    ".xml",
+    ".js",
+    ".mjs",
+  ]);
+  app.use(
+    "/media",
+    (req, res, next) => {
+      let name: string;
+      try {
+        name = path.basename(decodeURIComponent(req.path)).toLowerCase();
+      } catch {
+        res.status(400).end();
+        return;
+      }
+      if (RESERVED_CONFIG_FILES.has(name)) {
+        res.status(404).end();
+        return;
+      }
+      next();
+    },
+    express.static(mediaDir, {
+      dotfiles: "deny",
+      setHeaders: (res, filePath) => {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Security-Policy", "sandbox");
+        if (ACTIVE_CONTENT.has(path.extname(filePath).toLowerCase())) {
+          res.setHeader("Content-Disposition", "attachment");
+        }
+      },
+    }),
+  );
 
   const loadSettings = (): Settings => {
     try {
@@ -60,7 +112,7 @@ export function registerAdminRoutes(
 
   const saveSettings = (settings: Settings) => {
     try {
-      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+      writeConfigFile(settingsPath, JSON.stringify(settings, null, 2));
     } catch (error) {
       log.warn({ err: error }, "Failed to save settings");
     }
@@ -644,7 +696,7 @@ export function registerAdminRoutes(
       auth && auth.startsWith("Bearer ") ? auth.slice(7) : undefined;
     const provided = bearer || headerToken;
 
-    if (!provided || provided !== configuredToken) {
+    if (!provided || !tokensMatch(provided, configuredToken)) {
       return "Invalid or missing upload token";
     }
     return null;
