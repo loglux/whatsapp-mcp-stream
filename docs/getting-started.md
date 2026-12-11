@@ -31,7 +31,7 @@ claude mcp add --transport http whatsapp http://localhost:3003/mcp
 
 Clients must send `Accept: application/json, text/event-stream` on `initialize` and reuse the returned `mcp-session-id` header.
 
-On connect the server sends the assistant short instructions: ID formats, common flows and safety rules. The full tool reference is available to it as MCP resources (`docs://…`), which it reads when it needs details.
+On connect the server sends the assistant short instructions: ID formats, common flows and safety rules. The full tool reference is available to it as MCP resources (`docs://…`), which it reads when it needs details. Clients that support MCP prompts also get four ready-made workflows (see [Workflows](workflows.md#ready-made-prompts)).
 
 ## Endpoints
 
