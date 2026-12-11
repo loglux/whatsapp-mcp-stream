@@ -1,8 +1,7 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { WhatsAppService } from "../services/whatsapp.js";
 import { log } from "../utils/logger.js";
-import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 export function registerContactTools(
   server: McpServer,
@@ -10,15 +9,17 @@ export function registerContactTools(
 ): void {
   log.info("Registering contact tools...");
 
-  server.tool(
+  server.registerTool(
     "search_contacts",
-    "Search WhatsApp contacts by name or phone number.",
     {
-      query: z
-        .string()
-        .describe(
-          "Search term to match against contact names or phone numbers",
-        ),
+      description: "Search WhatsApp contacts by name or phone number.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .describe(
+            "Search term to match against contact names or phone numbers",
+          ),
+      }),
     },
     async ({ query }): Promise<CallToolResult> => {
       try {
@@ -51,18 +52,21 @@ export function registerContactTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "resolve_contact",
-    "Resolve a contact by name or phone number (returns best matches).",
     {
-      query: z.string().describe("Name or phone number to resolve"),
-      limit: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .default(5)
-        .describe("Maximum number of matches to return"),
+      description:
+        "Resolve a contact by name or phone number (returns best matches).",
+      inputSchema: z.object({
+        query: z.string().describe("Name or phone number to resolve"),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .default(5)
+          .describe("Maximum number of matches to return"),
+      }),
     },
     async ({ query, limit }): Promise<CallToolResult> => {
       try {
@@ -92,15 +96,17 @@ export function registerContactTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "get_contact_by_id",
-    "Get contact details by JID.",
     {
-      jid: z
-        .string()
-        .describe(
-          "The JID of the contact to retrieve (e.g., 123456789@s.whatsapp.net)",
-        ),
+      description: "Get contact details by JID.",
+      inputSchema: z.object({
+        jid: z
+          .string()
+          .describe(
+            "The JID of the contact to retrieve (e.g., 123456789@s.whatsapp.net)",
+          ),
+      }),
     },
     async ({ jid }): Promise<CallToolResult> => {
       try {
@@ -142,15 +148,17 @@ export function registerContactTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "get_profile_pic",
-    "Get profile picture URL for a contact or group JID.",
     {
-      jid: z
-        .string()
-        .describe(
-          "The JID of the contact or group (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
-        ),
+      description: "Get profile picture URL for a contact or group JID.",
+      inputSchema: z.object({
+        jid: z
+          .string()
+          .describe(
+            "The JID of the contact or group (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+          ),
+      }),
     },
     async ({ jid }): Promise<CallToolResult> => {
       try {
@@ -186,13 +194,15 @@ export function registerContactTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "get_group_info",
-    "Get group metadata and participants by group JID.",
     {
-      group_jid: z
-        .string()
-        .describe("The group JID (e.g., 123456789-12345@g.us)"),
+      description: "Get group metadata and participants by group JID.",
+      inputSchema: z.object({
+        group_jid: z
+          .string()
+          .describe("The group JID (e.g., 123456789-12345@g.us)"),
+      }),
     },
     async ({ group_jid }): Promise<CallToolResult> => {
       try {

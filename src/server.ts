@@ -1,9 +1,11 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { Implementation } from "@modelcontextprotocol/sdk/types.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { SSEServerTransport } from "@modelcontextprotocol/server-legacy/sse";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import {
+  McpServer,
+  Implementation,
+  isInitializeRequest,
+} from "@modelcontextprotocol/server";
 import express, { Request, Response } from "express"; // Import Request and Response
 import { WhatsAppService } from "./services/whatsapp.js";
 import { log } from "./utils/logger.js";
@@ -292,7 +294,7 @@ export class WhatsAppMcpServer {
   private httpSessions: {
     [sessionId: string]: {
       server: McpServer;
-      transport: StreamableHTTPServerTransport;
+      transport: NodeStreamableHTTPServerTransport;
     };
   } = {};
   private httpRpcRequestMap = new Map<
@@ -335,13 +337,16 @@ export class WhatsAppMcpServer {
     registerMessageTools(server, this.whatsapp);
     registerMediaTools(server, this.whatsapp);
 
-    server.tool("ping", async () => ({
+    server.registerTool("ping", {}, async () => ({
       content: [{ type: "text", text: "pong" }],
     }));
 
     // Apply annotations via SDK 1.29+ native support (avoids zodToJsonSchema
     // incompatibility between Zod 3 tool schemas and Zod 4 empty schemas).
-    const registeredTools = (server as any)._registeredTools as Record<string, { annotations?: ExecutionMetadata }>;
+    const registeredTools = (server as any)._registeredTools as Record<
+      string,
+      { annotations?: ExecutionMetadata }
+    >;
     for (const [name, meta] of Object.entries(TOOL_EXECUTION_METADATA)) {
       if (registeredTools[name]) {
         registeredTools[name].annotations = meta;
@@ -711,13 +716,21 @@ export class WhatsAppMcpServer {
           rpcIds,
           methodNames,
           isInitialize: Boolean(body && isInitializeRequest(body)),
+          // Which protocol revision the client speaks: the header (2025-06-18
+          // and later) or the initialize params; "none" for the 2025-03-26 flow.
+          protocolVersion:
+            (req.headers["mcp-protocol-version"] as string | undefined) ??
+            (body && isInitializeRequest(body)
+              ? ((body as any).params?.protocolVersion ?? null)
+              : null),
           enableJsonResponse,
         },
         "Incoming MCP HTTP request",
       );
-      let transport: StreamableHTTPServerTransport;
+      let transport: NodeStreamableHTTPServerTransport;
       let server = this.server;
-      let transportSource: "existing-session" | "new-initialize" = "existing-session";
+      let transportSource: "existing-session" | "new-initialize" =
+        "existing-session";
 
       if (sessionId && this.httpSessions[sessionId]) {
         transport = this.httpSessions[sessionId].transport;
@@ -742,7 +755,7 @@ export class WhatsAppMcpServer {
       } else if (!sessionId && isInitializeRequest(req.body)) {
         transportSource = "new-initialize";
         server = this.createMcpServer();
-        transport = new StreamableHTTPServerTransport({
+        transport = new NodeStreamableHTTPServerTransport({
           enableJsonResponse,
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (newSessionId: string) => {
@@ -756,7 +769,7 @@ export class WhatsAppMcpServer {
                 requestId,
                 sessionId: newSessionId,
                 transportInstanceId: (
-                  transport as StreamableHTTPServerTransport & {
+                  transport as NodeStreamableHTTPServerTransport & {
                     __transportInstanceId?: string;
                   }
                 ).__transportInstanceId,
@@ -773,7 +786,7 @@ export class WhatsAppMcpServer {
                 requestId,
                 sessionId: transport.sessionId,
                 transportInstanceId: (
-                  transport as StreamableHTTPServerTransport & {
+                  transport as NodeStreamableHTTPServerTransport & {
                     __transportInstanceId?: string;
                   }
                 ).__transportInstanceId,
@@ -800,7 +813,7 @@ export class WhatsAppMcpServer {
       rememberRequestCorrelation(transport.sessionId || sessionId || null);
 
       const maybeWrappedTransport =
-        transport as StreamableHTTPServerTransport & {
+        transport as NodeStreamableHTTPServerTransport & {
           __transportInstanceId?: string;
           __responseLoggingWrapped?: boolean;
           __currentRequestContext?: {

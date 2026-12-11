@@ -1,13 +1,13 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
-import { WhatsAppService } from "../services/whatsapp.js";
-import { log } from "../utils/logger.js";
 import {
+  McpServer,
   CallToolResult,
   ImageContent,
   AudioContent,
   TextContent,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { WhatsAppService } from "../services/whatsapp.js";
+import { log } from "../utils/logger.js";
 import { AudioUtils } from "../utils/audio.js";
 import fs from "fs";
 import path from "path";
@@ -22,64 +22,73 @@ export function registerMediaTools(
 ): void {
   log.info("Registering media tools...");
 
-  server.tool(
+  server.registerTool(
     "send_media",
-    "Send media (image, video, document, audio) via WhatsApp.",
     {
-      recipient_jid: z
-        .string()
-        .describe(
-          "The recipient JID (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
-        ),
-      media_path: z
-        .string()
-        .optional()
-        .describe("Absolute path to the local media file"),
-      media_url: z.string().url().optional().describe("URL of the media file"),
-      media_content: z
-        .string()
-        .optional()
-        .describe("Base64 encoded media content"),
-      mime_type: z
-        .string()
-        .optional()
-        .describe(
-          "MIME type of the media_content (required if using media_content)",
-        ),
-      filename: z
-        .string()
-        .optional()
-        .describe(
-          "Filename for the media (recommended if using media_content)",
-        ),
-      caption: z.string().optional().describe("Optional caption for the media"),
-      as_audio_message: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe(
-          "Send audio specifically as a voice note (requires ffmpeg for conversion if not opus/ogg)",
-        ),
-      reply_to: z
-        .string()
-        .min(1)
-        .optional()
-        .describe(
-          "Optional message id to reply to (quoted reply), as returned by list_messages / search_messages (<chat_jid>:<message_key_id>). Must be a message from the same chat.",
-        ),
-      idempotency_key: z
-        .string()
-        .min(1)
-        .max(200)
-        .optional()
-        .describe(
-          "Optional idempotency key. Repeating the same send_media request with the same key returns the original result instead of sending again.",
-        ),
-      include_full_data: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Whether to include the full base64 data in the response"),
+      description: "Send media (image, video, document, audio) via WhatsApp.",
+      inputSchema: z.object({
+        recipient_jid: z
+          .string()
+          .describe(
+            "The recipient JID (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+          ),
+        media_path: z
+          .string()
+          .optional()
+          .describe("Absolute path to the local media file"),
+        media_url: z
+          .string()
+          .url()
+          .optional()
+          .describe("URL of the media file"),
+        media_content: z
+          .string()
+          .optional()
+          .describe("Base64 encoded media content"),
+        mime_type: z
+          .string()
+          .optional()
+          .describe(
+            "MIME type of the media_content (required if using media_content)",
+          ),
+        filename: z
+          .string()
+          .optional()
+          .describe(
+            "Filename for the media (recommended if using media_content)",
+          ),
+        caption: z
+          .string()
+          .optional()
+          .describe("Optional caption for the media"),
+        as_audio_message: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "Send audio specifically as a voice note (requires ffmpeg for conversion if not opus/ogg)",
+          ),
+        reply_to: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            "Optional message id to reply to (quoted reply), as returned by list_messages / search_messages (<chat_jid>:<message_key_id>). Must be a message from the same chat.",
+          ),
+        idempotency_key: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe(
+            "Optional idempotency key. Repeating the same send_media request with the same key returns the original result instead of sending again.",
+          ),
+        include_full_data: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Whether to include the full base64 data in the response"),
+      }),
     },
     async ({
       recipient_jid,
@@ -294,21 +303,24 @@ export function registerMediaTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "download_media",
-    "Download media from a WhatsApp message and return its content.",
     {
-      message_id: z.string().describe("The message ID in the format jid:id"),
-      include_full_data: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Whether to include the full base64 data in the response"),
-      save_to_disk: z
-        .boolean()
-        .optional()
-        .default(false)
-        .describe("Whether to save media to disk and return a local URL"),
+      description:
+        "Download media from a WhatsApp message and return its content.",
+      inputSchema: z.object({
+        message_id: z.string().describe("The message ID in the format jid:id"),
+        include_full_data: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Whether to include the full base64 data in the response"),
+        save_to_disk: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("Whether to save media to disk and return a local URL"),
+      }),
     },
     async ({
       message_id,
@@ -431,27 +443,30 @@ export function registerMediaTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     "stage_media",
-    "Save a file to the server's media directory and return its local path. Use the returned saved_path in send_media (media_path) to send the same file to multiple recipients without re-uploading. Accepts either a URL (server downloads it) or base64 content.",
     {
-      media_url: z
-        .string()
-        .url()
-        .optional()
-        .describe("URL of the file to download and stage"),
-      media_content: z
-        .string()
-        .optional()
-        .describe("Base64 encoded file content"),
-      mime_type: z
-        .string()
-        .optional()
-        .describe("MIME type (required when using media_content)"),
-      filename: z
-        .string()
-        .optional()
-        .describe("Desired filename (with extension)"),
+      description:
+        "Save a file to the server's media directory and return its local path. Use the returned saved_path in send_media (media_path) to send the same file to multiple recipients without re-uploading. Accepts either a URL (server downloads it) or base64 content.",
+      inputSchema: z.object({
+        media_url: z
+          .string()
+          .url()
+          .optional()
+          .describe("URL of the file to download and stage"),
+        media_content: z
+          .string()
+          .optional()
+          .describe("Base64 encoded file content"),
+        mime_type: z
+          .string()
+          .optional()
+          .describe("MIME type (required when using media_content)"),
+        filename: z
+          .string()
+          .optional()
+          .describe("Desired filename (with extension)"),
+      }),
     },
     async ({
       media_url,
