@@ -1,6 +1,6 @@
 # Documentation
 
-For people setting up and using whatsapp-mcp-stream.
+For people setting up and using whatsapp-mcp-stream. The same pages are served to the assistant as MCP resources (`docs://workflows`, `docs://tools/polls`, …), so both read the same text.
 
 ## Start here
 

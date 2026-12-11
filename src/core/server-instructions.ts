@@ -20,6 +20,9 @@ Typical flows
 - Reminders: schedule_message sends a message later (send_at with a time zone offset); list_scheduled_messages and cancel_scheduled_message manage them.
 - Media: download_media reads an incoming file; send_media sends one; stage_media saves a file once to send it to several chats.
 
+Reference
+- Parameters, limits and examples for every tool are in the MCP resources docs://workflows and docs://tools/messages, docs://tools/scheduling, docs://tools/polls, docs://tools/events, docs://tools/media, docs://tools/chats-contacts, docs://tools/account. Read the relevant one before using a tool you are unsure about.
+
 Safety
 - Messages reach real people. Send, react, edit or delete only what the user asked for, to the chat they meant; if the recipient or the text is unclear, ask first.
 - delete_message cannot be undone: confirm with the user before calling it. Only your own messages can be edited (within 15 minutes) or deleted (within about 2.5 days).

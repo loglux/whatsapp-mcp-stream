@@ -65,6 +65,7 @@ COPY --from=builder --chown=mcpuser:mcpuser /app/.env.example ./
 COPY --from=builder --chown=mcpuser:mcpuser /app/LICENSE ./
 COPY --from=builder --chown=mcpuser:mcpuser /app/README.md ./
 COPY --from=builder --chown=mcpuser:mcpuser /app/admin.html ./
+COPY --from=builder --chown=mcpuser:mcpuser /app/docs ./docs
 
 # Switch to non-root user
 USER mcpuser
