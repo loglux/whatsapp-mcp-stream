@@ -3,6 +3,7 @@ import { z } from "zod";
 import { WhatsAppService } from "../services/whatsapp.js"; // Removed unused SimpleMessage import
 import { log } from "../utils/logger.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { normalizeReactionEmoji } from "../core/reaction.js";
 export function registerMessageTools(
   server: McpServer,
   whatsappService: WhatsAppService,
@@ -590,6 +591,72 @@ export function registerMessageTools(
             {
               type: "text",
               text: `Error sending poll to ${recipient_jid}: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
+    "send_reaction",
+    "React to a WhatsApp message with an emoji, or remove your reaction by passing an empty emoji. A new reaction replaces your previous one on that message.",
+    {
+      chat_jid: z
+        .string()
+        .describe(
+          "The chat the message is in (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message_id: z
+        .string()
+        .min(1)
+        .describe(
+          "The message to react to, as returned by list_messages / search_messages (<chat_jid>:<message_key_id>). Must be in chat_jid.",
+        ),
+      emoji: z
+        .string()
+        .max(32)
+        .describe(
+          'A single emoji, e.g. "👍" or "❤️". An empty string removes your reaction.',
+        ),
+    },
+    async ({ chat_jid, message_id, emoji }): Promise<CallToolResult> => {
+      try {
+        const reaction = normalizeReactionEmoji(emoji);
+        log.info(
+          { chat_jid, message_id, emoji: reaction, remove: reaction === "" },
+          "send_reaction tool invoked",
+        );
+        const sent = await whatsappService.sendReaction(
+          chat_jid,
+          message_id,
+          reaction,
+        );
+        const result = {
+          success: true,
+          message: reaction === "" ? "Reaction removed." : "Reaction sent.",
+          messageId: message_id,
+          emoji: reaction,
+          reactionMessageId:
+            sent?.key?.remoteJid && sent?.key?.id
+              ? `${sent.key.remoteJid}:${sent.key.id}`
+              : "unknown",
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error(
+          { err: error, chat_jid, message_id },
+          "send_reaction tool failed",
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error reacting to ${message_id}: ${reason}`,
             },
           ],
           isError: true,

@@ -146,6 +146,7 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `get_last_interaction` | Get the most recent message for a JID. |
 | `send_message` | Send a text message to a person or group. Optional `reply_to` sends it as a quoted reply. Supports `idempotency_key`. |
 | `send_poll` | Send a poll (2–12 options; multiple answers allowed by default; optional `max_answers`, `anonymous` and `allow_add_option`). Supports `idempotency_key`. |
+| `send_reaction` | React to a message with an emoji, or remove your reaction with an empty emoji. |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
 #### Polls
