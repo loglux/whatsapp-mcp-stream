@@ -16,7 +16,7 @@ function stored(overrides: Partial<StoredMessage>): StoredMessage {
     chat_jid: GROUP,
     from: "447700900555@s.whatsapp.net",
     to: GROUP,
-    timestamp: 1765400000,
+    timestamp: 1765400000000,
     from_me: 0,
     body: "See you at 7?",
     has_media: 0,
@@ -65,6 +65,7 @@ describe("buildQuotedFromStored", () => {
         participant: "447700900555@s.whatsapp.net",
       },
       message: { conversation: "See you at 7?" },
+      messageTimestamp: 1765400000,
     });
   });
 

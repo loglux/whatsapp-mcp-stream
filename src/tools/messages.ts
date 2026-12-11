@@ -665,5 +665,60 @@ export function registerMessageTools(
     },
   );
 
+  server.tool(
+    "mark_read",
+    "Mark a WhatsApp chat as read: sends read receipts for incoming messages and clears the unread mark on your other devices. Without message_ids, the latest messages of the chat are used. Blue ticks are only shown to senders if read receipts are enabled in the account privacy settings.",
+    {
+      chat_jid: z
+        .string()
+        .describe(
+          "The chat to mark as read (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message_ids: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(100)
+        .optional()
+        .describe(
+          "Optional specific messages to mark as read, as returned by list_messages (<chat_jid>:<message_key_id>). All must be in chat_jid.",
+        ),
+    },
+    async ({ chat_jid, message_ids }): Promise<CallToolResult> => {
+      try {
+        log.info(
+          { chat_jid, messageCount: message_ids?.length ?? null },
+          "mark_read tool invoked",
+        );
+        const outcome = await whatsappService.markChatRead(
+          chat_jid,
+          message_ids,
+        );
+        const result = {
+          success: true,
+          message: outcome.chatMarkedRead
+            ? "Chat marked as read."
+            : "Read receipts sent, but the chat could not be marked read on other devices.",
+          ...outcome,
+        };
+        log.info(result, "mark_read tool completed");
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error({ err: error, chat_jid }, "mark_read tool failed");
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error marking ${chat_jid} as read: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
   log.info("Message tools registered.");
 }
