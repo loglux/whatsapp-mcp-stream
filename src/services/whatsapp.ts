@@ -42,7 +42,10 @@ import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
 import {
   buildQuotedFromStored,
+  checkEditable,
+  messageTimestampSeconds,
   parseMessageRef,
+  pickRecentMessages,
 } from "../core/quoted-message.js";
 
 import {
@@ -60,6 +63,9 @@ export interface DownloadedMedia {
   filename?: string;
   filesize?: number;
 }
+
+/** How many recent messages mark_read covers when no ids are given. */
+const MARK_READ_RECENT_LIMIT = 20;
 
 export class WhatsAppService {
   private latestQrCode: string | null = null;
@@ -1737,6 +1743,136 @@ export class WhatsAppService {
       }
     }
     throw new Error(`${label} message not found: ${replyTo}`);
+  }
+
+  /**
+   * Mark a chat as read: send read receipts for incoming messages and clear
+   * the unread mark on all linked devices (app-state `markChatAsRead`).
+   * Without `messageIds` the latest messages of the chat are used. Read
+   * receipts follow the account privacy setting (Baileys sends `read-self`
+   * when read receipts are off), so senders only see blue ticks if allowed.
+   */
+  async markChatRead(
+    chatJid: string,
+    messageIds?: string[],
+  ): Promise<{
+    chatJid: string;
+    receiptsSent: number;
+    chatMarkedRead: boolean;
+    chatMarkError: string | null;
+  }> {
+    const socket = this.getSocket();
+    const normalized = this.jidResolver.resolveLookupJid(chatJid);
+    let targets: any[];
+    if (messageIds && messageIds.length > 0) {
+      targets = pickRecentMessages(
+        messageIds.map((id) =>
+          this.resolveQuotedMessage(id, normalized, "message_ids"),
+        ),
+        messageIds.length,
+      );
+    } else {
+      const related = new Set([
+        normalized,
+        ...this.jidResolver.getRelatedJids(normalized),
+      ]);
+      const candidates: any[] = [];
+      for (const jid of related) {
+        candidates.push(...this.messageIndexStore.listByChat(jid));
+        for (const stored of this.storeService?.listMessages(
+          jid,
+          MARK_READ_RECENT_LIMIT,
+        ) || []) {
+          candidates.push(buildQuotedFromStored(stored));
+        }
+      }
+      targets = pickRecentMessages(candidates, MARK_READ_RECENT_LIMIT);
+    }
+    if (targets.length === 0) {
+      throw new Error(`No messages found in chat ${normalized}`);
+    }
+
+    const incoming = targets.filter((m) => !m.key.fromMe);
+    if (incoming.length > 0) {
+      await socket.readMessages(incoming.map((m) => m.key));
+    }
+
+    const last = targets[targets.length - 1];
+    let chatMarkedRead = false;
+    let chatMarkError: string | null = null;
+    try {
+      await socket.chatModify(
+        {
+          markRead: true,
+          lastMessages: [
+            {
+              key: { ...last.key },
+              messageTimestamp: messageTimestampSeconds(last),
+            },
+          ],
+        },
+        last.key.remoteJid,
+      );
+      chatMarkedRead = true;
+    } catch (error) {
+      chatMarkError = error instanceof Error ? error.message : String(error);
+      log.warn(
+        { err: error, jid: normalized },
+        "Read receipts sent but marking the chat read on linked devices failed",
+      );
+    }
+    return {
+      chatJid: normalized,
+      receiptsSent: incoming.length,
+      chatMarkedRead,
+      chatMarkError,
+    };
+  }
+
+  /**
+   * Edit the text of one of our own text messages. WhatsApp only accepts
+   * edits within EDIT_WINDOW_MS of sending; later edits are refused here
+   * instead of being silently dropped by the recipients' apps. The stored
+   * copy is updated right away so reads reflect the new text.
+   */
+  async editMessage(
+    chatJid: string,
+    messageId: string,
+    newText: string,
+  ): Promise<any> {
+    const normalized = this.jidResolver.resolveLookupJid(chatJid);
+    const target = this.resolveQuotedMessage(
+      messageId,
+      normalized,
+      "message_id",
+    );
+    const check = checkEditable(target, Date.now());
+    if (!check.ok) {
+      throw new Error(check.reason);
+    }
+    const key = {
+      remoteJid: target.key.remoteJid,
+      id: target.key.id,
+      fromMe: true,
+    };
+    const sent = await this.getSocket().sendMessage(normalized, {
+      text: newText,
+      edit: key,
+    });
+    const indexId = `${key.remoteJid}:${key.id}`;
+    const edited = { editedMessage: { message: { conversation: newText } } };
+    const merged = this.messageIndexStore.updateById(indexId, (existing) => ({
+      ...existing,
+      message: { ...(existing.message || {}), ...edited },
+    }));
+    this.storage.updateMessageContent(
+      merged || {
+        key: { ...key },
+        message: { conversation: newText },
+        messageTimestamp: messageTimestampSeconds(target),
+      },
+    );
+    return sent;
   }
 
   /**

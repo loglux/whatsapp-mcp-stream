@@ -68,5 +68,72 @@ export function buildQuotedFromStored(stored: StoredMessage): any {
         : {}),
     },
     message,
+    // Stored timestamps are milliseconds; WhatsApp keys use seconds.
+    messageTimestamp: Math.floor((stored.timestamp || 0) / 1000),
   };
+}
+
+/** Message timestamp in seconds, from a raw Baileys message or a rebuilt one. */
+export function messageTimestampSeconds(msg: any): number {
+  const raw = msg?.messageTimestamp;
+  if (typeof raw === "number") return raw;
+  if (typeof raw?.toNumber === "function") return raw.toNumber();
+  return Number(raw || 0);
+}
+
+/**
+ * Pick the messages to mark as read: newest first, one per key id, at most
+ * `limit`. Returns them oldest first, the order WhatsApp expects in a
+ * message range.
+ */
+export function pickRecentMessages(messages: any[], limit: number): any[] {
+  const seen = new Set<string>();
+  const unique: any[] = [];
+  const sorted = [...messages]
+    .filter((m) => m?.key?.id && m?.key?.remoteJid)
+    .sort((a, b) => messageTimestampSeconds(b) - messageTimestampSeconds(a));
+  for (const m of sorted) {
+    if (seen.has(m.key.id)) continue;
+    seen.add(m.key.id);
+    unique.push(m);
+    if (unique.length >= limit) break;
+  }
+  return unique.reverse();
+}
+
+/** WhatsApp lets senders edit a message for 15 minutes after sending it. */
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+
+const EDITABLE_TYPES = new Set(["conversation", "extendedTextMessage"]);
+
+/**
+ * Check that a message (raw or rebuilt from SQLite) can be edited by us:
+ * our own, plain text, and still inside the edit window.
+ */
+export function checkEditable(
+  msg: any,
+  nowMs: number,
+): { ok: true } | { ok: false; reason: string } {
+  if (!msg?.key?.fromMe) {
+    return { ok: false, reason: "Only your own messages can be edited" };
+  }
+  const content = msg.message || {};
+  const type = Object.keys(content).find((k) => EDITABLE_TYPES.has(k));
+  if (!type) {
+    const actual =
+      Object.keys(content).filter((k) => k !== "messageContextInfo")[0] ||
+      "unknown";
+    return {
+      ok: false,
+      reason: `Only text messages can be edited (this one is ${actual})`,
+    };
+  }
+  const sentMs = messageTimestampSeconds(msg) * 1000;
+  if (!sentMs || nowMs - sentMs > EDIT_WINDOW_MS) {
+    return {
+      ok: false,
+      reason: "WhatsApp only allows editing within 15 minutes of sending",
+    };
+  }
+  return { ok: true };
 }

@@ -665,5 +665,119 @@ export function registerMessageTools(
     },
   );
 
+  server.tool(
+    "mark_read",
+    "Mark a WhatsApp chat as read: sends read receipts for incoming messages and clears the unread mark on your other devices. Without message_ids, the latest messages of the chat are used. Blue ticks are only shown to senders if read receipts are enabled in the account privacy settings.",
+    {
+      chat_jid: z
+        .string()
+        .describe(
+          "The chat to mark as read (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message_ids: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(100)
+        .optional()
+        .describe(
+          "Optional specific messages to mark as read, as returned by list_messages (<chat_jid>:<message_key_id>). All must be in chat_jid.",
+        ),
+    },
+    async ({ chat_jid, message_ids }): Promise<CallToolResult> => {
+      try {
+        log.info(
+          { chat_jid, messageCount: message_ids?.length ?? null },
+          "mark_read tool invoked",
+        );
+        const outcome = await whatsappService.markChatRead(
+          chat_jid,
+          message_ids,
+        );
+        const result = {
+          success: true,
+          message: outcome.chatMarkedRead
+            ? "Chat marked as read."
+            : "Read receipts sent, but the chat could not be marked read on other devices.",
+          ...outcome,
+        };
+        log.info(result, "mark_read tool completed");
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error({ err: error, chat_jid }, "mark_read tool failed");
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error marking ${chat_jid} as read: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
+    "edit_message",
+    "Edit the text of one of your own WhatsApp text messages. WhatsApp allows edits only within 15 minutes of sending; recipients see the message marked as edited.",
+    {
+      chat_jid: z
+        .string()
+        .describe(
+          "The chat the message is in (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message_id: z
+        .string()
+        .min(1)
+        .describe(
+          "The message to edit, as returned by send_message or list_messages (<chat_jid>:<message_key_id>). Must be your own text message in chat_jid.",
+        ),
+      new_text: z.string().min(1).describe("The new message text"),
+    },
+    async ({ chat_jid, message_id, new_text }): Promise<CallToolResult> => {
+      try {
+        log.info(
+          { chat_jid, message_id, bodyPreview: new_text.slice(0, 120) },
+          "edit_message tool invoked",
+        );
+        const sent = await whatsappService.editMessage(
+          chat_jid,
+          message_id,
+          new_text,
+        );
+        const result = {
+          success: true,
+          message: "Message edited.",
+          messageId: message_id,
+          editMessageId:
+            sent?.key?.remoteJid && sent?.key?.id
+              ? `${sent.key.remoteJid}:${sent.key.id}`
+              : "unknown",
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error(
+          { err: error, chat_jid, message_id },
+          "edit_message tool failed",
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error editing ${message_id}: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
   log.info("Message tools registered.");
 }
