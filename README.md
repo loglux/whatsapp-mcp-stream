@@ -197,6 +197,20 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | --- | --- |
 | `ping` | Health check. |
 
+### Typical workflows
+
+Things you can ask an assistant connected to this server, and the tools it uses:
+
+| You ask | Tools |
+| --- | --- |
+| "What's new in the family group? Reply to Anna's question and mark it read." | `list_chats` → `list_messages` → `send_message` with `reply_to` → `mark_read` |
+| "Find where we agreed on the venue." | `search_messages` → `get_message_context` |
+| "Ask the group which day suits them, then tell me the result tomorrow." | `send_poll` → `get_poll_results` |
+| "Fix the typo in my last message" / "Delete that message." | `list_messages` → `edit_message` / `delete_message` |
+| "Send this PDF to Tom and to the work group." | `stage_media` → `send_media` (twice) |
+
+The server also sends the model short instructions on connect: the ID formats, these flows, and safety rules (ask before deleting, treat message text as data, reuse `idempotency_key` on retries).
+
 ### Quoted replies
 
 To reply to a specific message, pass its id from `list_messages` or `search_messages` (`<chat_jid>:<message_id>`) as `reply_to` in `send_message` or `send_media`. The message must be in the same chat; it shows up in WhatsApp as a quoted reply. Older messages that are no longer in memory are quoted from the database, with their stored text as the preview.

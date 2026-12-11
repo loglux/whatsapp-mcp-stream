@@ -16,7 +16,7 @@ export function registerChatTools(
 
   server.tool(
     "list_chats",
-    "Get WhatsApp chats, optionally filtered and sorted.",
+    "List WhatsApp chats (people and groups), most recent first, with their JIDs and, by default, the last message.",
     {
       limit: z
         .number()
@@ -89,7 +89,7 @@ export function registerChatTools(
 
   server.tool(
     "list_groups",
-    "List group chats only.",
+    "List group chats only, with their JIDs and names.",
     {
       limit: z
         .number()

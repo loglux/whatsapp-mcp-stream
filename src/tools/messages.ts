@@ -12,7 +12,7 @@ export function registerMessageTools(
 
   server.tool(
     "list_messages",
-    "Get WhatsApp messages from a specific chat.",
+    "Get recent messages from a chat. Each message has an id (<chat_jid>:<message_key_id>) to use with reply_to, send_reaction, edit_message, delete_message and mark_read.",
     {
       chat_id: z
         .string()
@@ -179,7 +179,7 @@ export function registerMessageTools(
 
   server.tool(
     "get_message_by_id",
-    "Get a specific WhatsApp message by its ID.",
+    "Get a specific WhatsApp message by its id (<chat_jid>:<message_key_id>).",
     {
       message_id: z
         .string()
@@ -221,7 +221,7 @@ export function registerMessageTools(
 
   server.tool(
     "search_messages",
-    "Search messages by text, optionally within a specific chat.",
+    "Search stored messages by text, optionally within one chat. Returns message ids usable with get_message_context and reply_to.",
     {
       query: z.string().describe("Text to search for"),
       chat_id: z
@@ -380,7 +380,7 @@ export function registerMessageTools(
 
   server.tool(
     "send_message",
-    "Send a WhatsApp text message to a person or group.",
+    "Send a WhatsApp text message to a person or group. In groups, prefer reply_to so it is clear which message you answer.",
     {
       recipient_jid: z
         .string()
