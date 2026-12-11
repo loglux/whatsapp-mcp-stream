@@ -152,6 +152,9 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 | `delete_message` | Delete your own message for everyone (WhatsApp allows this within about 2.5 days). Cannot be undone; also removed from the local archive. |
 | `send_event` | Send an event (title, start, optional end, description, place, extra guests); people answer going / not going / maybe. Supports `idempotency_key`. |
 | `get_event_responses` | Read who is going (with extra guests), not going or maybe. |
+| `schedule_message` | Send a text message later (`send_at` with a time zone offset); optional `reply_to` and `mentions`. Survives restarts; a message more than an hour late is marked missed instead of sent. |
+| `list_scheduled_messages` | List scheduled messages (pending by default, or sent / failed / missed / canceled / all). |
+| `cancel_scheduled_message` | Cancel a scheduled message that has not been sent yet. |
 | `get_unread_digest` | Unread chats in one call: newest first, each with its latest unread messages and sender names. |
 | `get_poll_results` | Read poll results: counts per option, voter names, and an optional single voter's choice. |
 
@@ -210,6 +213,7 @@ Things you can ask an assistant connected to this server, and the tools it uses:
 | "Find where we agreed on the venue." | `search_messages` → `get_message_context` |
 | "Ask the group which day suits them, then tell me the result tomorrow." | `send_poll` → `get_poll_results` |
 | "Invite the group to the car boot sale on Saturday 9–12, then tell me who is coming." | `send_event` → `get_event_responses` |
+| "Remind the group on Friday at 10:00 to bring the tickets." | `schedule_message` → (`list_scheduled_messages` / `cancel_scheduled_message`) |
 | "Fix the typo in my last message" / "Delete that message." | `list_messages` → `edit_message` / `delete_message` |
 | "Send this PDF to Tom and to the work group." | `stage_media` → `send_media` (twice) |
 
@@ -376,6 +380,8 @@ Initial values for the [runtime settings](#admin-ui-and-runtime-settings).
 | Variable | Default | Description |
 | --- | --- | --- |
 | `WA_SEND_DEDUP_WINDOW_MS` | `45000` | Suppress identical sends to the same chat within this window. |
+| `WA_SCHEDULE_MAX_DELAY_MS` | `3600000` | How late a scheduled message may still be sent (e.g. after downtime); later ones are marked missed. |
+| `WA_SCHEDULE_TICK_MS` | `30000` | How often scheduled messages are checked. |
 | `WA_IDEMPOTENCY_TTL_MS` | `86400000` | How long `idempotency_key` results are kept. |
 
 ### Recovery

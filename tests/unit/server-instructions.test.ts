@@ -34,7 +34,7 @@ describe("SERVER_INSTRUCTIONS", () => {
       ].map((m) => m[1]),
     );
     // Parameter names that are not tools.
-    for (const param of ["reply_to", "chat_id", "idempotency_key"]) {
+    for (const param of ["reply_to", "chat_id", "idempotency_key", "send_at"]) {
       mentioned.delete(param);
     }
     const unknown = [...mentioned].filter((name) => !registered.has(name));

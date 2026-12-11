@@ -41,6 +41,7 @@ import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
 import { EventArchive } from "./event-archive.js";
+import { MessageScheduler } from "./message-scheduler.js";
 import { applyMentionTokens, resolveMentions } from "../core/mentions.js";
 import { combineUnread, pickUnreadMessages } from "../core/unread-digest.js";
 import {
@@ -109,6 +110,7 @@ export class WhatsAppService {
   private contactPresenter!: ContactPresenter;
   private readonly pollArchive: PollArchive;
   private readonly eventArchive: EventArchive;
+  readonly scheduler: MessageScheduler;
 
   constructor() {
     const baseDir =
@@ -161,6 +163,42 @@ export class WhatsAppService {
       this.jidResolver,
       this.contactPresenter,
       getOwnAccount,
+    );
+    const store = this.storeService;
+    this.scheduler = new MessageScheduler(
+      {
+        store: {
+          insertScheduledMessage: (job) => store?.insertScheduledMessage(job),
+          getScheduledMessage: (id) => store?.getScheduledMessage(id) ?? null,
+          listScheduledMessages: (statuses, limit) =>
+            store?.listScheduledMessages(statuses, limit) ?? [],
+          transitionScheduledMessage: (id, from, to, fields, now) =>
+            store?.transitionScheduledMessage(id, from, to, fields, now) ??
+            false,
+        },
+        isReady: () => this.isReady(),
+        send: async (job, idempotencyKey) => {
+          const sent = await this.sendMessageWithOptions(
+            job.chat_jid,
+            job.text,
+            {
+              idempotencyKey,
+              replyTo: job.reply_to,
+              mentions: job.mentions_json
+                ? JSON.parse(job.mentions_json)
+                : null,
+            },
+          );
+          return sent?.key?.remoteJid && sent?.key?.id
+            ? `${sent.key.remoteJid}:${sent.key.id}`
+            : null;
+        },
+      },
+      {
+        maxDelayMs:
+          Number(process.env.WA_SCHEDULE_MAX_DELAY_MS) || 60 * 60 * 1000,
+        tickMs: Number(process.env.WA_SCHEDULE_TICK_MS) || 30_000,
+      },
     );
     const autoDownloadMaxMbRaw = Number(process.env.AUTO_DOWNLOAD_MAX_MB);
     this.autoDownload = new AutoDownloadManager(
@@ -894,6 +932,27 @@ export class WhatsAppService {
     await this.withLifecycleLock(async () => {
       await this.initializeWithinLifecycleLock();
     });
+    this.scheduler.start();
+  }
+
+  /**
+   * Schedule a text message. reply_to and mentions are checked now, so
+   * mistakes surface at once rather than at send time; they are resolved
+   * again when the message is sent.
+   */
+  async scheduleMessage(input: {
+    chatJid: string;
+    text: string;
+    sendAt: Date;
+    replyTo?: string | null;
+    mentions?: string[] | null;
+  }) {
+    const normalized = this.jidResolver.resolveLookupJid(input.chatJid);
+    if (input.replyTo) this.resolveQuotedMessage(input.replyTo, normalized);
+    if (input.mentions?.length) {
+      await this.prepareMentions(normalized, input.text, input.mentions);
+    }
+    return this.scheduler.schedule({ ...input, chatJid: normalized });
   }
 
   async forceResync(): Promise<void> {
@@ -923,6 +982,7 @@ export class WhatsAppService {
   }
 
   async destroy(): Promise<void> {
+    this.scheduler.stop();
     await this.withLifecycleLock(async () => {
       await this.destroyInternal();
     });

@@ -10,6 +10,8 @@ import {
   StoredPoll,
   StoredPollAddedOption,
   StoredPollVote,
+  StoredScheduledMessage,
+  ScheduledStatus,
   StoredEvent,
   StoredEventResponse,
   StoredMessage,
@@ -160,6 +162,41 @@ export class StoreService {
 
   readEvent(chatJids: string[], eventId: string) {
     return this.messageStore?.readEvent(chatJids, eventId) ?? null;
+  }
+
+  insertScheduledMessage(job: StoredScheduledMessage): void {
+    this.messageStore?.insertScheduledMessage(job);
+  }
+
+  getScheduledMessage(id: string): StoredScheduledMessage | null {
+    return this.messageStore?.getScheduledMessage(id) ?? null;
+  }
+
+  listScheduledMessages(
+    statuses: ScheduledStatus[] | null,
+    limit = 50,
+  ): StoredScheduledMessage[] {
+    return this.messageStore?.listScheduledMessages(statuses, limit) ?? [];
+  }
+
+  transitionScheduledMessage(
+    id: string,
+    from: ScheduledStatus[],
+    to: ScheduledStatus,
+    fields: Partial<
+      Pick<StoredScheduledMessage, "attempts" | "sent_message_id" | "error">
+    > = {},
+    now = Date.now(),
+  ): boolean {
+    return (
+      this.messageStore?.transitionScheduledMessage(
+        id,
+        from,
+        to,
+        fields,
+        now,
+      ) ?? false
+    );
   }
 
   readPoll(chatJids: string[], pollId: string) {

@@ -137,6 +137,29 @@ export interface StoredEventResponse {
   extra_guests: number;
 }
 
+export type ScheduledStatus =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "failed"
+  | "missed"
+  | "canceled";
+
+export interface StoredScheduledMessage {
+  id: string;
+  chat_jid: string;
+  text: string;
+  reply_to: string | null;
+  mentions_json: string | null;
+  send_at_ms: number;
+  status: ScheduledStatus;
+  attempts: number;
+  sent_message_id: string | null;
+  error: string | null;
+  created_at_ms: number;
+  updated_at_ms: number;
+}
+
 export interface StoredPollVote {
   chat_jid: string;
   poll_id: string;
@@ -239,6 +262,23 @@ export class MessageStore {
         extra_guests INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (chat_jid, event_id, responder_jid)
       );
+
+      CREATE TABLE IF NOT EXISTS scheduled_messages (
+        id TEXT PRIMARY KEY,
+        chat_jid TEXT NOT NULL,
+        text TEXT NOT NULL,
+        reply_to TEXT,
+        mentions_json TEXT,
+        send_at_ms INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        sent_message_id TEXT,
+        error TEXT,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_scheduled_due ON scheduled_messages(status, send_at_ms);
 
       CREATE TABLE IF NOT EXISTS media (
         message_id TEXT PRIMARY KEY,
@@ -486,6 +526,77 @@ export class MessageStore {
       )
       .all(...chatJids, eventId) as StoredEventResponse[];
     return { ...event, responses };
+  }
+
+  insertScheduledMessage(job: StoredScheduledMessage): void {
+    this.db
+      .prepare(
+        `INSERT INTO scheduled_messages (id, chat_jid, text, reply_to, mentions_json, send_at_ms, status, attempts, sent_message_id, error, created_at_ms, updated_at_ms)
+       VALUES (@id, @chat_jid, @text, @reply_to, @mentions_json, @send_at_ms, @status, @attempts, @sent_message_id, @error, @created_at_ms, @updated_at_ms)`,
+      )
+      .run(job);
+  }
+
+  getScheduledMessage(id: string): StoredScheduledMessage | null {
+    return (
+      (this.db
+        .prepare(`SELECT * FROM scheduled_messages WHERE id = ?`)
+        .get(id) as StoredScheduledMessage | undefined) ?? null
+    );
+  }
+
+  listScheduledMessages(
+    statuses: ScheduledStatus[] | null,
+    limit = 50,
+  ): StoredScheduledMessage[] {
+    if (!statuses?.length) {
+      return this.db
+        .prepare(
+          `SELECT * FROM scheduled_messages ORDER BY send_at_ms DESC LIMIT ?`,
+        )
+        .all(limit) as StoredScheduledMessage[];
+    }
+    const marks = statuses.map(() => "?").join(", ");
+    return this.db
+      .prepare(
+        `SELECT * FROM scheduled_messages WHERE status IN (${marks}) ORDER BY send_at_ms ASC LIMIT ?`,
+      )
+      .all(...statuses, limit) as StoredScheduledMessage[];
+  }
+
+  /**
+   * Move a job from one status to another, only if it is still in the
+   * expected status. Returns false when another change got there first.
+   */
+  transitionScheduledMessage(
+    id: string,
+    from: ScheduledStatus[],
+    to: ScheduledStatus,
+    fields: Partial<
+      Pick<StoredScheduledMessage, "attempts" | "sent_message_id" | "error">
+    > = {},
+    now = Date.now(),
+  ): boolean {
+    const marks = from.map(() => "?").join(", ");
+    const result = this.db
+      .prepare(
+        `UPDATE scheduled_messages
+         SET status = ?, updated_at_ms = ?,
+             attempts = COALESCE(?, attempts),
+             sent_message_id = COALESCE(?, sent_message_id),
+             error = ?
+         WHERE id = ? AND status IN (${marks})`,
+      )
+      .run(
+        to,
+        now,
+        fields.attempts ?? null,
+        fields.sent_message_id ?? null,
+        fields.error ?? null,
+        id,
+        ...from,
+      );
+    return result.changes > 0;
   }
 
   readPoll(chatJids: string[], pollId: string) {
