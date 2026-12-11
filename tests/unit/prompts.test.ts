@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { describe, expect, it } from "vitest";
 import {
   catchUpPrompt,
+  confirmStep,
   eventPrompt,
   registerPrompts,
   reminderPrompt,
@@ -63,10 +64,20 @@ describe("prompts", () => {
     }
   });
 
-  it("always ask for confirmation before sending", () => {
+  it("ask about drafts by default and follow the confirm setting", () => {
+    // default (auto): the user's own text goes out, drafts are shown once
     for (const text of texts) {
-      expect(text).toContain("Do not send anything until I confirm");
+      expect(text).toContain(confirmStep(undefined));
     }
+    expect(confirmStep(undefined)).toMatch(
+      /exact text, send it without asking/,
+    );
+    expect(confirmStep("auto")).toBe(confirmStep(undefined));
+    expect(confirmStep("always")).toMatch(/Before sending, show me/);
+    expect(confirmStep("never")).toMatch(/Send without asking/);
+    expect(replyPrompt("Dolphins", "ok", "never")).toContain(
+      confirmStep("never"),
+    );
   });
 
   it("are listed and filled in over MCP", async () => {
@@ -89,6 +100,7 @@ describe("prompts", () => {
       ["when", true],
       ["text", true],
       ["mention", false],
+      ["confirm", false],
     ]);
 
     const result = await client.getPrompt({
@@ -97,12 +109,14 @@ describe("prompts", () => {
         chat: "Dolphins",
         title: "Car boot sale",
         when: "Saturday 9-12",
+        confirm: "always",
       },
     });
     const text = (result.messages[0].content as { text: string }).text;
     expect(text).toContain('Invite the WhatsApp chat "Dolphins"');
     expect(text).toContain("send_event");
     expect(text).not.toContain(", at ");
+    expect(text).toContain(confirmStep("always"));
 
     await client.close();
     await server.close();

@@ -4,7 +4,17 @@ Things you can ask an assistant connected to this server, and how it does them. 
 
 ## Ready-made prompts
 
-The server also offers four of these workflows as MCP prompts. Clients that support prompts show them in a menu (in Claude Code, as slash commands such as `/mcp__whatsapp__catch_up`); picking one gives the assistant the step-by-step plan below. All four show you the draft and wait for your confirmation before sending anything.
+The server also offers four of these workflows as MCP prompts. Clients that support prompts show them in a menu (in Claude Code, as slash commands such as `/mcp__whatsapp__catch_up`); picking one gives the assistant the step-by-step plan below.
+
+Each prompt takes an optional `confirm` argument that sets how much the assistant asks before sending:
+
+| `confirm` | Behaviour |
+| --- | --- |
+| `auto` (default) | Text you gave word for word is sent right away. Text the assistant wrote is shown once, all drafts together, and sent after one answer from you. |
+| `always` | Everything is shown before sending. |
+| `never` | Sent without asking; the assistant tells you afterwards what went where. |
+
+This only applies to these prompts. An ordinary request such as "tell Tom I'll be late" is sent as asked.
 
 | Prompt | Arguments | Does |
 | --- | --- | --- |
