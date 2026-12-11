@@ -5,6 +5,7 @@ import { log } from "../utils/logger.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { normalizeReactionEmoji } from "../core/reaction.js";
 import { parseEventTime } from "../core/event-time.js";
+import type { StoredScheduledMessage } from "../storage/message-store.js";
 export function registerMessageTools(
   server: McpServer,
   whatsappService: WhatsAppService,
@@ -1020,6 +1021,158 @@ export function registerMessageTools(
           content: [
             { type: "text", text: `Error reading event responses: ${reason}` },
           ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  const presentJob = (job: StoredScheduledMessage) => ({
+    id: job.id,
+    chatJid: job.chat_jid,
+    text: job.text,
+    sendAt: new Date(job.send_at_ms).toISOString(),
+    status: job.status,
+    replyTo: job.reply_to,
+    mentions: job.mentions_json ? JSON.parse(job.mentions_json) : null,
+    attempts: job.attempts,
+    sentMessageId: job.sent_message_id,
+    error: job.error,
+  });
+
+  server.tool(
+    "schedule_message",
+    "Schedule a WhatsApp text message to be sent later, e.g. a reminder. The server sends it at send_at; if it was offline for more than an hour past that time, the message is marked missed instead of sent late. List with list_scheduled_messages, cancel with cancel_scheduled_message.",
+    {
+      recipient_jid: z
+        .string()
+        .describe(
+          "The recipient JID (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message: z.string().min(1).describe("The message text to send"),
+      send_at: z
+        .string()
+        .describe(
+          "When to send, ISO 8601 with a time zone offset, e.g. 2026-12-18T10:00:00+00:00. Must be in the future, at most a year ahead.",
+        ),
+      reply_to: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Optional message id to reply to, as in send_message"),
+      mentions: z
+        .array(z.string().trim().min(1))
+        .min(1)
+        .max(50)
+        .optional()
+        .describe("Group chats only: people to @mention, as in send_message"),
+    },
+    async ({
+      recipient_jid,
+      message,
+      send_at,
+      reply_to,
+      mentions,
+    }): Promise<CallToolResult> => {
+      try {
+        const sendAt = parseEventTime(send_at, "send_at");
+        const job = await whatsappService.scheduleMessage({
+          chatJid: recipient_jid,
+          text: message,
+          sendAt,
+          replyTo: reply_to,
+          mentions,
+        });
+        log.info(
+          { id: job.id, recipient_jid, sendAt: send_at },
+          "schedule_message tool completed",
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                { success: true, scheduled: presentJob(job) },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error(
+          { err: error, recipient_jid },
+          "schedule_message tool failed",
+        );
+        return {
+          content: [
+            { type: "text", text: `Error scheduling message: ${reason}` },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
+    "list_scheduled_messages",
+    "List scheduled messages. By default only those still waiting to be sent.",
+    {
+      status: z
+        .enum(["pending", "sent", "failed", "missed", "canceled", "all"])
+        .optional()
+        .default("pending")
+        .describe("Which messages to list"),
+      limit: z.number().int().min(1).max(200).optional().default(50),
+    },
+    async ({ status, limit }): Promise<CallToolResult> => {
+      const statuses =
+        status === "all"
+          ? null
+          : status === "pending"
+            ? (["pending", "sending"] as const)
+            : ([status] as const);
+      const jobs = whatsappService.scheduler.list(
+        statuses ? [...statuses] : null,
+        limit,
+      );
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(jobs.map(presentJob), null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  server.tool(
+    "cancel_scheduled_message",
+    "Cancel a scheduled message that has not been sent yet.",
+    {
+      id: z.string().min(1).describe("The id from schedule_message"),
+    },
+    async ({ id }): Promise<CallToolResult> => {
+      try {
+        const job = whatsappService.scheduler.cancel(id);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                { success: true, scheduled: presentJob(job) },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return {
+          content: [{ type: "text", text: `Error canceling ${id}: ${reason}` }],
           isError: true,
         };
       }

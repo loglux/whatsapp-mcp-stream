@@ -129,6 +129,23 @@ const TOOL_EXECUTION_METADATA: Record<string, ExecutionMetadata> = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  schedule_message: {
+    readOnlyHint: false,
+    idempotentHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  list_scheduled_messages: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  cancel_scheduled_message: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
   get_poll_results: {
     readOnlyHint: true,
     idempotentHint: true,

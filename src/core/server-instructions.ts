@@ -17,6 +17,7 @@ Typical flows
 - Mentions in groups: send_message with mentions (names from get_group_info) and "@Name" in the text.
 - Polls: send_poll, later get_poll_results with the returned messageId.
 - Events: send_event (times with a time zone offset), later get_event_responses with the returned messageId.
+- Reminders: schedule_message sends a message later (send_at with a time zone offset); list_scheduled_messages and cancel_scheduled_message manage them.
 - Media: download_media reads an incoming file; send_media sends one; stage_media saves a file once to send it to several chats.
 
 Safety
