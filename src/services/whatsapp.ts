@@ -43,6 +43,7 @@ import { PollArchive } from "./poll-archive.js";
 import { EventArchive } from "./event-archive.js";
 import { MessageScheduler } from "./message-scheduler.js";
 import { describeRejection, SendAckTracker } from "./send-ack-tracker.js";
+import { NotificationHub } from "./notifications.js";
 import { applyMentionTokens, resolveMentions } from "../core/mentions.js";
 import { combineUnread, pickUnreadMessages } from "../core/unread-digest.js";
 import {
@@ -112,6 +113,7 @@ export class WhatsAppService {
   private readonly pollArchive: PollArchive;
   private readonly eventArchive: EventArchive;
   readonly scheduler: MessageScheduler;
+  readonly notifications: NotificationHub;
   private readonly sendAcks = new SendAckTracker();
   /** How long a send waits for WhatsApp's server ack (0 disables). */
   private readonly sendAckTimeoutMs = Number(
@@ -170,6 +172,25 @@ export class WhatsAppService {
       this.contactPresenter,
       getOwnAccount,
     );
+    this.notifications = new NotificationHub({
+      settingsPath:
+        process.env.NOTIFICATIONS_PATH ||
+        path.join(
+          process.env.MEDIA_DIR || path.join(process.cwd(), "media"),
+          "notifications.json",
+        ),
+      ownIds: () => {
+        const own = getOwnAccount();
+        return [own.id, own.lid, this.ownJid].filter((id): id is string =>
+          Boolean(id),
+        );
+      },
+      relatedJids: (jid) => this.jidResolver.getRelatedJids(jid),
+      canonicalJid: (jid) => this.jidResolver.resolveCanonicalChatId(jid),
+      chatName: (jid, aliases) =>
+        this.contactPresenter.getBestChatName(aliases, jid, null),
+      contactName: (jid) => this.contactPresenter.getBestContactName(jid),
+    });
     const store = this.storeService;
     this.scheduler = new MessageScheduler(
       {
@@ -670,6 +691,9 @@ export class WhatsAppService {
             });
           }
           this.autoDownload.maybeProcess(msg);
+          if (ev.type === "notify") {
+            this.notifications.publish(msg);
+          }
         }
         recoverPollVotes(ev.messages);
       });

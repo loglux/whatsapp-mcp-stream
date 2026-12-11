@@ -16,6 +16,7 @@ import { registerMessageTools } from "./tools/messages.js";
 import { registerMediaTools } from "./tools/media.js";
 import { registerAuthTools } from "./tools/auth.js";
 import { registerAdminRoutes } from "./http/admin.js";
+import { registerEventRoutes } from "./http/events.js";
 import { SERVER_INSTRUCTIONS } from "./core/server-instructions.js";
 import { registerDocResources } from "./resources/docs.js";
 import { registerPrompts } from "./resources/prompts.js";
@@ -956,6 +957,7 @@ export class WhatsAppMcpServer {
 
   private registerAdminRoutes(app: express.Express) {
     registerAdminRoutes(app, this.whatsapp);
+    registerEventRoutes(app, this.whatsapp.notifications);
   }
 
   // Add methods for registering specific tool groups if needed
