@@ -16,6 +16,7 @@ import { registerMessageTools } from "./tools/messages.js";
 import { registerMediaTools } from "./tools/media.js";
 import { registerAuthTools } from "./tools/auth.js";
 import { registerAdminRoutes } from "./http/admin.js";
+import { SERVER_INSTRUCTIONS } from "./core/server-instructions.js";
 
 const SERVER_INFO: Implementation = {
   name: "whatsapp-mcp-stream",
@@ -75,6 +76,47 @@ const TOOL_EXECUTION_METADATA: Record<string, ExecutionMetadata> = {
     idempotentHint: true,
     destructiveHint: false,
     openWorldHint: true,
+  },
+  send_poll: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  send_reaction: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  mark_read: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  edit_message: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: true,
+    openWorldHint: true,
+  },
+  delete_message: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: true,
+    openWorldHint: true,
+  },
+  stage_media: {
+    readOnlyHint: false,
+    idempotentHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
+  },
+  get_poll_results: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
   },
   logout: {
     readOnlyHint: false,
@@ -227,7 +269,7 @@ export class WhatsAppMcpServer {
       capabilities: {
         logging: {},
       },
-      instructions: "This server provides tools to interact with WhatsApp.",
+      instructions: SERVER_INSTRUCTIONS,
     });
 
     this.registerTools(server);

@@ -37,7 +37,7 @@ export function registerAuthTools(
 
   server.tool(
     "logout",
-    "Logout from WhatsApp and clear the current session",
+    "Log out of WhatsApp and clear the session keys (message history is kept). Relinking needs a new QR scan. Use only when the user explicitly asks.",
     {
       idempotency_key: z
         .string()
@@ -55,7 +55,7 @@ export function registerAuthTools(
 
   server.tool(
     "force_resync",
-    "Force a full WhatsApp resync (clears app state and reconnects).",
+    "Force a full WhatsApp resync (clears app state and reconnects). Use only when the user explicitly asks or chats are clearly out of sync.",
     {},
     async (): Promise<CallToolResult> => {
       return await forceResync(whatsappService);
