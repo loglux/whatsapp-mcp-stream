@@ -1700,15 +1700,20 @@ export class WhatsAppService {
   }
 
   /**
-   * Resolve a `reply_to` reference into the message object Baileys needs for
-   * `{ quoted }`. Prefers the raw message from the in-memory index and falls
-   * back to the SQLite row. The quoted message must belong to the chat the
-   * reply goes to (LID/PN aliases of that chat count as the same chat).
+   * Resolve a message reference (`reply_to`, or the target of a reaction)
+   * into a message object with a full key, as Baileys needs for `{ quoted }`
+   * and `{ react }`. Prefers the raw message from the in-memory index and
+   * falls back to the SQLite row. The message must belong to the given chat
+   * (LID/PN aliases of that chat count as the same chat).
    */
-  resolveQuotedMessage(replyTo: string, recipientJid: string): any {
+  resolveQuotedMessage(
+    replyTo: string,
+    recipientJid: string,
+    label = "reply_to",
+  ): any {
     const ref = parseMessageRef(replyTo, recipientJid);
     if (!ref) {
-      throw new Error(`Invalid reply_to value: ${replyTo}`);
+      throw new Error(`Invalid ${label} value: ${replyTo}`);
     }
     const quotedChat = JidResolver.normalizeJid(ref.chatJid);
     const related = new Set([
@@ -1717,7 +1722,7 @@ export class WhatsAppService {
     ]);
     if (!related.has(quotedChat)) {
       throw new Error(
-        `reply_to message ${replyTo} belongs to another chat (${quotedChat}), not ${recipientJid}`,
+        `${label} message ${replyTo} belongs to another chat (${quotedChat}), not ${recipientJid}`,
       );
     }
     for (const chatJid of related) {
@@ -1731,7 +1736,36 @@ export class WhatsAppService {
         return buildQuotedFromStored(stored);
       }
     }
-    throw new Error(`reply_to message not found: ${replyTo}`);
+    throw new Error(`${label} message not found: ${replyTo}`);
+  }
+
+  /**
+   * React to a message with an emoji, or remove our reaction with an empty
+   * string. A new reaction replaces the previous one, so repeating the call
+   * is harmless and needs no duplicate protection.
+   */
+  async sendReaction(
+    chatJid: string,
+    messageId: string,
+    emoji: string,
+  ): Promise<any> {
+    const normalized = this.jidResolver.resolveLookupJid(chatJid);
+    const target = this.resolveQuotedMessage(
+      messageId,
+      normalized,
+      "message_id",
+    );
+    const key = {
+      remoteJid: target.key.remoteJid,
+      id: target.key.id,
+      fromMe: Boolean(target.key.fromMe),
+      ...(target.key.participant
+        ? { participant: target.key.participant }
+        : {}),
+    };
+    return await this.getSocket().sendMessage(normalized, {
+      react: { text: emoji, key },
+    });
   }
 
   async sendMessageWithOptions(
