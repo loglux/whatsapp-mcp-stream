@@ -65,6 +65,13 @@ export const DOC_RESOURCES: ReadonlyArray<{
       "Finding chats, groups and contacts by name or number, group info for mentions, group audit tools.",
   },
   {
+    file: "tools/notifications.md",
+    uri: "docs://tools/notifications",
+    title: "Notifications",
+    description:
+      "The /api/events stream of new incoming messages, its filters, get/update_notification_settings, and the human-only auto-reply list.",
+  },
+  {
     file: "tools/account.md",
     uri: "docs://tools/account",
     title: "Account",

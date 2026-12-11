@@ -1,0 +1,97 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { WhatsAppService } from "../services/whatsapp.js";
+import { log } from "../utils/logger.js";
+
+const json = (value: unknown): CallToolResult => ({
+  content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+});
+
+/**
+ * Notification filters for the /api/events stream. The list of chats where
+ * the assistant may reply on its own (auto_reply_chats) is readable here but
+ * deliberately has no parameter: only a person can change it, in the admin UI.
+ */
+export function registerNotificationTools(
+  server: McpServer,
+  whatsappService: WhatsAppService,
+): void {
+  server.tool(
+    "get_notification_settings",
+    "Show which incoming WhatsApp messages are sent as notifications to the event stream, and in which chats the user allowed the assistant to reply on its own (auto_reply_chats, read-only here).",
+    {},
+    async (): Promise<CallToolResult> =>
+      json({
+        ...whatsappService.notifications.getSettings(),
+        note: "auto_reply_chats can only be changed by the user in the admin UI.",
+      }),
+  );
+
+  server.tool(
+    "update_notification_settings",
+    "Change which incoming WhatsApp messages become notifications: on/off, all direct chats or only chosen chats, how group messages count, and which chats always notify. Only change what the user asked for. Cannot change auto_reply_chats.",
+    {
+      enabled: z.boolean().optional().describe("Turn notifications on or off"),
+      scope: z
+        .enum(["all", "selected"])
+        .optional()
+        .describe(
+          "all: every direct chat plus groups by the groups rule; selected: only the chats in the always-notify list",
+        ),
+      groups: z
+        .enum(["all", "mentions", "none"])
+        .optional()
+        .describe(
+          "With scope all: every group message, only @mentions of the user, or none",
+        ),
+      add_chats: z
+        .array(z.string().min(1))
+        .max(100)
+        .optional()
+        .describe("Chat JIDs to add to the always-notify list"),
+      remove_chats: z
+        .array(z.string().min(1))
+        .max(100)
+        .optional()
+        .describe("Chat JIDs to remove from the always-notify list"),
+    },
+    async ({
+      enabled,
+      scope,
+      groups,
+      add_chats,
+      remove_chats,
+    }): Promise<CallToolResult> => {
+      try {
+        const current = whatsappService.notifications.getSettings();
+        const removed = new Set(remove_chats ?? []);
+        const chats = [...current.chats, ...(add_chats ?? [])].filter(
+          (jid) => !removed.has(jid),
+        );
+        const updated = whatsappService.notifications.updateSettings(
+          {
+            ...(enabled !== undefined ? { enabled } : {}),
+            ...(scope ? { scope } : {}),
+            ...(groups ? { groups } : {}),
+            ...(add_chats || remove_chats ? { chats } : {}),
+          },
+          { allowAutoReply: false },
+        );
+        log.info({ updated }, "Notification settings changed by the assistant");
+        return json({ success: true, settings: updated });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error updating notification settings: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+}

@@ -15,7 +15,9 @@ import { registerChatTools } from "./tools/chats.js";
 import { registerMessageTools } from "./tools/messages.js";
 import { registerMediaTools } from "./tools/media.js";
 import { registerAuthTools } from "./tools/auth.js";
+import { registerNotificationTools } from "./tools/notifications.js";
 import { registerAdminRoutes } from "./http/admin.js";
+import { registerEventRoutes } from "./http/events.js";
 import { SERVER_INSTRUCTIONS } from "./core/server-instructions.js";
 import { registerDocResources } from "./resources/docs.js";
 import { registerPrompts } from "./resources/prompts.js";
@@ -143,6 +145,17 @@ const TOOL_EXECUTION_METADATA: Record<string, ExecutionMetadata> = {
     openWorldHint: false,
   },
   cancel_scheduled_message: {
+    readOnlyHint: false,
+    idempotentHint: true,
+    destructiveHint: false,
+    openWorldHint: false,
+  },
+  get_notification_settings: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  update_notification_settings: {
     readOnlyHint: false,
     idempotentHint: true,
     destructiveHint: false,
@@ -316,6 +329,7 @@ export class WhatsAppMcpServer {
   private registerTools(server: McpServer) {
     log.info("Registering MCP tools...");
     registerAuthTools(server, this.whatsapp);
+    registerNotificationTools(server, this.whatsapp);
     registerContactTools(server, this.whatsapp);
     registerChatTools(server, this.whatsapp);
     registerMessageTools(server, this.whatsapp);
@@ -956,6 +970,7 @@ export class WhatsAppMcpServer {
 
   private registerAdminRoutes(app: express.Express) {
     registerAdminRoutes(app, this.whatsapp);
+    registerEventRoutes(app, this.whatsapp.notifications);
   }
 
   // Add methods for registering specific tool groups if needed
