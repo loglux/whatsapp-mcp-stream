@@ -526,6 +526,12 @@ export function registerMessageTools(
         .optional()
         .default(false)
         .describe("Let participants add their own options to the poll"),
+      ends_at: z
+        .string()
+        .optional()
+        .describe(
+          "Optional time when voting closes, ISO 8601 with a time zone offset, e.g. 2026-12-18T18:00:00+00:00. Must be in the future.",
+        ),
       idempotency_key: z
         .string()
         .min(1)
@@ -543,9 +549,14 @@ export function registerMessageTools(
       anonymous,
       allow_add_option,
       max_answers,
+      ends_at,
       idempotency_key,
     }): Promise<CallToolResult> => {
       try {
+        const endsAt = ends_at ? parseEventTime(ends_at, "ends_at") : undefined;
+        if (endsAt && endsAt.getTime() <= Date.now()) {
+          throw new Error("ends_at must be in the future");
+        }
         if (max_answers !== undefined && max_answers > options.length) {
           throw new Error(
             `max_answers (${max_answers}) cannot exceed the number of options (${options.length})`,
@@ -573,6 +584,7 @@ export function registerMessageTools(
             anonymous,
             allowAddOption: allow_add_option,
             maxAnswers: max_answers,
+            endsAt,
             idempotencyKey: idempotency_key,
           },
         );

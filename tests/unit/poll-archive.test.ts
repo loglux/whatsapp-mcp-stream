@@ -423,6 +423,45 @@ it("does not count votes with more selections than the poll allows", async () =>
   );
 });
 
+it("stores the end time and does not count votes after it", async () => {
+  const events = await start();
+  events.emit("contacts.upsert", [
+    { id: alice, name: "Alice" },
+    { id: bob, notify: "Bob" },
+  ]);
+  const timed = poll();
+  timed.message.pollCreationMessageV6 = {
+    ...timed.message.pollCreationMessageV6,
+    endTime: sent + 15,
+  } as typeof timed.message.pollCreationMessageV6;
+  events.emit("messages.upsert", { messages: [timed], type: "notify" });
+  events.emit("messages.update", [
+    {
+      key: parent,
+      update: {
+        pollUpdates: [
+          vote(alice, "alice-vote", 10, ["Dabei"]),
+          vote(bob, "bob-late", 20, ["Fehlt"]),
+        ],
+      },
+    },
+  ]);
+
+  await vi.waitFor(() =>
+    expect(service.getPollResults(group, "POLL", "Bob")).toMatchObject({
+      endsAt: new Date(sent + 15).toISOString(),
+      closed: true,
+      distinctVoters: 1,
+      rejectedVotes: 1,
+      options: [
+        { name: "Dabei", count: 1, voters: [{ id: alice }] },
+        { name: "Fehlt", count: 0, voters: [] },
+      ],
+      voter: { matches: [{ id: bob, status: "after_end" }] },
+    }),
+  );
+});
+
 it("exposes the read-only poll tool and discovers new polls with zero votes", async () => {
   const events = await start();
   events.emit("messages.upsert", { messages: [poll()], type: "notify" });

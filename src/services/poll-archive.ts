@@ -104,6 +104,7 @@ export class PollArchive {
       anonymous: Number(poll.hideParticipantName === true),
       revision_ms: revisionMs,
       selectable_count: poll.selectableOptionsCount ?? 0,
+      end_time_ms: timestamp(poll.endTime) || null,
     });
   }
 
@@ -299,6 +300,9 @@ export class PollArchive {
     // The apps enforce selectableOptionsCount; a modified client could still
     // send more selections, so such votes are reported but not counted.
     const maxAnswers = Number(poll.selectable_count) || 0;
+    // Apps stop voting at endTime; a later vote (e.g. from a modified
+    // client) is reported but not counted.
+    const endTimeMs = Number(poll.end_time_ms) || 0;
     let rejectedVotes = 0;
     // Both JID forms can have been stored before a mapping was known.
     // Rows are newest first so the latest selection wins across aliases.
@@ -307,7 +311,9 @@ export class PollArchive {
       if (seen.has(id)) continue;
       seen.add(id);
       const selected = JSON.parse(row.selections_json) as string[];
-      const overLimit = maxAnswers > 0 && selected.length > maxAnswers;
+      const afterEnd = endTimeMs > 0 && Number(row.timestamp_ms) > endTimeMs;
+      const overLimit =
+        afterEnd || (maxAnswers > 0 && selected.length > maxAnswers);
       if (overLimit) rejectedVotes++;
       else if (selected.length) distinctVoters++;
       const contact = poll.anonymous
@@ -339,11 +345,13 @@ export class PollArchive {
       )
         matches.push({
           ...entry,
-          status: overLimit
-            ? "over_limit"
-            : selected.length
-              ? "observed"
-              : "withdrawn",
+          status: afterEnd
+            ? "after_end"
+            : overLimit
+              ? "over_limit"
+              : selected.length
+                ? "observed"
+                : "withdrawn",
           selections: choices,
           unmatchedSelections: selected.length - choices.length,
         });
@@ -360,6 +368,8 @@ export class PollArchive {
         ...(poll.anonymous ? {} : { voters }),
       })),
       maxAnswers: maxAnswers > 0 ? maxAnswers : null,
+      endsAt: endTimeMs ? new Date(endTimeMs).toISOString() : null,
+      closed: endTimeMs > 0 && Date.now() >= endTimeMs,
       distinctVoters,
       unmatchedSelections,
       rejectedVotes,
