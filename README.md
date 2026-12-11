@@ -69,7 +69,7 @@ docker compose pull      # prebuilt image (linux/amd64, linux/arm64)
 docker compose up -d
 ```
 
-To build from source instead, run `docker compose up -d --build`. Images are published to `ghcr.io/loglux/whatsapp-mcp-stream` for every [release](https://github.com/loglux/whatsapp-mcp-stream/releases) (`latest`, `1.2`, `1.2.0`, …); pin a version in `docker-compose.yml` if you prefer.
+To build from source instead, run `docker compose up -d --build`. Images are published to `ghcr.io/loglux/whatsapp-mcp-stream` for every [release](https://github.com/loglux/whatsapp-mcp-stream/releases) (`latest`, `1.3`, `1.3.0`, …); pin a version in `docker-compose.yml` if you prefer.
 
 **Updating:** `git pull && docker compose pull && docker compose up -d`. Data and the WhatsApp session live in Docker volumes and are kept.
 
