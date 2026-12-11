@@ -85,6 +85,36 @@ function isOk(entry) {
   return entry.ok && !entry.isError;
 }
 
+// 2026-07-28 requests carry the protocol version and client capabilities in
+// _meta on every call and have no initialize / session. Skipped (not failed)
+// when the server has MCP_SERVE_2026=0.
+async function modernCall(id, method, params = {}, name) {
+  const meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const response = await fetch(mcpUrl, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": method,
+      ...(name ? { "mcp-name": name } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id,
+      method,
+      params: { ...params, _meta: meta },
+    }),
+  });
+  return {
+    status: response.status,
+    parsed: parseSseData(await response.text()),
+  };
+}
+
 async function main() {
   const report = [];
   let toolId = 10;
@@ -103,6 +133,41 @@ async function main() {
     process.exit(1);
   }
 
+  const discover = await modernCall(900, "server/discover");
+  const modernEnabled = discover.status === 200;
+  if (modernEnabled) {
+    const list = await modernCall(901, "tools/list");
+    const ping = await modernCall(
+      902,
+      "tools/call",
+      { name: "ping", arguments: {} },
+      "ping",
+    );
+    report.push({
+      step: "2026-07-28 server/discover",
+      ok:
+        discover.parsed?.result?.supportedVersions?.includes("2026-07-28") ===
+        true,
+      status: discover.status,
+    });
+    report.push({
+      step: "2026-07-28 tools/list",
+      ok: list.status === 200 && (list.parsed?.result?.tools?.length ?? 0) > 0,
+      status: list.status,
+    });
+    report.push({
+      step: "2026-07-28 tools/call ping",
+      ok: ping.status === 200 && ping.parsed?.result?.resultType === "complete",
+      status: ping.status,
+    });
+  } else {
+    report.push({
+      step: "2026-07-28 (skipped: not served)",
+      ok: true,
+      status: discover.status,
+    });
+  }
+
   const testMatrix = [
     { name: "ping", args: {}, expectToolError: false },
     { name: "check_auth_status", args: {}, expectToolError: false },
@@ -117,7 +182,11 @@ async function main() {
       expectToolError: false,
     },
     { name: "list_system_chats", args: { limit: 10 }, expectToolError: false },
-    { name: "search_contacts", args: { query: "anna" }, expectToolError: false },
+    {
+      name: "search_contacts",
+      args: { query: "anna" },
+      expectToolError: false,
+    },
     {
       name: "search_messages",
       args: { query: "спасибо", limit: 3 },
@@ -215,7 +284,10 @@ async function main() {
   let hardFailCount = 0;
   for (const entry of report) {
     if (!entry.ok) hardFailCount += 1;
-    if ("expectedToolError" in entry && entry.isError !== entry.expectedToolError) {
+    if (
+      "expectedToolError" in entry &&
+      entry.isError !== entry.expectedToolError
+    ) {
       hardFailCount += 1;
     }
   }

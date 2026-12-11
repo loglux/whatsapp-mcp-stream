@@ -37,7 +37,7 @@ On connect the server sends the assistant short instructions: ID formats, common
 
 | Endpoint | Purpose |
 | --- | --- |
-| `/mcp` | MCP (Streamable HTTP) |
+| `/mcp` | MCP (Streamable HTTP; protocol revisions 2025-03-26 to 2025-11-25 and 2026-07-28) |
 | `/admin` | Admin UI |
 | `/media/<file>` | Downloaded and uploaded media |
 | `/healthz` | Health check (used by Docker) |

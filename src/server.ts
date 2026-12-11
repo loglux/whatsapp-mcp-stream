@@ -1,10 +1,16 @@
-import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import {
+  NodeStreamableHTTPServerTransport,
+  toNodeHandler,
+  toWebRequest,
+} from "@modelcontextprotocol/node";
 import { SSEServerTransport } from "@modelcontextprotocol/server-legacy/sse";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import {
   McpServer,
   Implementation,
+  createMcpHandler,
   isInitializeRequest,
+  isLegacyRequest,
 } from "@modelcontextprotocol/server";
 import express, { Request, Response } from "express"; // Import Request and Response
 import { WhatsAppService } from "./services/whatsapp.js";
@@ -551,6 +557,23 @@ export class WhatsAppMcpServer {
       },
       "Starting MCP server with Streamable HTTP transport...",
     );
+
+    // Two protocol generations share /mcp. Clients on 2025-03-26 .. 2025-11-25
+    // (initialize + Mcp-Session-Id) keep the sessionful path below, untouched.
+    // Requests that carry the 2026-07-28 per-request envelope (no initialize,
+    // no session) go to the SDK's strict handler instead. MCP_SERVE_2026=0
+    // turns the second path off if it ever misbehaves.
+    const serve2026 = parseBooleanEnv(process.env.MCP_SERVE_2026, true);
+    const modernNodeHandler = serve2026
+      ? toNodeHandler(
+          createMcpHandler(() => this.createMcpServer(), { legacy: "reject" }),
+          {
+            onerror: (error) =>
+              log.error({ err: error }, "MCP 2026-07-28 handler error"),
+          },
+        )
+      : null;
+
     const app = express();
     app.use(express.json({ limit: "10mb" }));
 
@@ -727,6 +750,19 @@ export class WhatsAppMcpServer {
         },
         "Incoming MCP HTTP request",
       );
+
+      if (
+        modernNodeHandler &&
+        !(await isLegacyRequest(await toWebRequest(req, req.body), req.body))
+      ) {
+        log.info(
+          { requestId },
+          "Routing MCP request to the 2026-07-28 handler",
+        );
+        await modernNodeHandler(req, res, req.body);
+        return;
+      }
+
       let transport: NodeStreamableHTTPServerTransport;
       let server = this.server;
       let transportSource: "existing-session" | "new-initialize" =
