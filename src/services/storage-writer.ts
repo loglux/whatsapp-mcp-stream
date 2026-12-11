@@ -55,11 +55,27 @@ export class StorageWriter {
     }
   }
 
-  upsertChat(chat: any): void {
+  /**
+   * Store a chat record from Baileys.
+   *
+   * `unreadMode` says how to read `chat.unreadCount`:
+   * - "absolute" (chats.set, chats.upsert, history sync): the value is the
+   *   chat's unread count.
+   * - "delta" (chats.update): Baileys sends +N for N new incoming messages,
+   *   0 when the chat was read, and -1 when it was marked unread by hand.
+   *   Positive values are added to the stored count.
+   * A missing count keeps the stored one. -1 is stored as -1 ("marked
+   * unread", count unknown).
+   *
+   * Updates often carry only an id and a timestamp, so a missing name keeps
+   * the stored name instead of overwriting it with the JID.
+   */
+  upsertChat(chat: any, unreadMode: "absolute" | "delta" = "absolute"): void {
     const store = this.deps.storeService;
     if (!store) return;
     const id = chat?.id || chat?.jid;
     if (!id) return;
+    const existing = store.getChatById(id);
     const rawTs = chat?.conversationTimestamp;
     const tsValue =
       typeof rawTs === "number"
@@ -67,14 +83,28 @@ export class StorageWriter {
         : typeof rawTs?.toNumber === "function"
           ? rawTs.toNumber()
           : Number(rawTs || 0);
+    const existingName =
+      existing?.name && existing.name !== id ? existing.name : null;
     const record: StoredChat = {
       id,
-      name: chat?.name || chat?.subject || id,
+      name: chat?.name || chat?.subject || existingName || id,
       is_group: String(id).endsWith("@g.us") ? 1 : 0,
-      unread_count: chat?.unreadCount || 0,
+      unread_count: nextUnreadCount(
+        existing?.unread_count ?? 0,
+        chat?.unreadCount,
+        unreadMode,
+      ),
       timestamp: tsValue * 1000,
     };
     store.upsertChat(record);
+  }
+
+  /** Reset the stored unread count after we marked the chat read. */
+  markChatRead(jid: string): void {
+    const store = this.deps.storeService;
+    const existing = store?.getChatById(jid);
+    if (!store || !existing) return;
+    store.upsertChat({ ...existing, unread_count: 0 });
   }
 
   upsertContact(contact: any): void {
@@ -148,4 +178,16 @@ export class StorageWriter {
       store.replaceGroupParticipants(jid, participants);
     }
   }
+}
+
+/** Apply a Baileys unreadCount value to the stored count. */
+export function nextUnreadCount(
+  current: number,
+  value: unknown,
+  mode: "absolute" | "delta",
+): number {
+  if (typeof value !== "number" || Number.isNaN(value)) return current;
+  if (value < 0) return -1;
+  if (mode === "delta" && value > 0) return Math.max(current, 0) + value;
+  return value;
 }

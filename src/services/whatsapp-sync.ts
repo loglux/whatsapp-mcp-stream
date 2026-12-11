@@ -14,7 +14,10 @@ export class WhatsAppSync {
     private readonly getSocket: () => any | null,
     private readonly normalizeChatRecord: (chat: any) => any | null,
     private readonly trackMessage: (msg: any) => void,
-    private readonly upsertStoredChat: (chat: any) => void,
+    private readonly upsertStoredChat: (
+      chat: any,
+      unreadMode?: "absolute" | "delta",
+    ) => void,
     private readonly upsertStoredMessage: (msg: any) => void,
     private readonly getChatCount: () => number,
   ) {}
@@ -159,7 +162,7 @@ export class WhatsAppSync {
   handleChatsUpdate(payload: any) {
     if (payload && Array.isArray(payload)) {
       for (const chat of payload) {
-        this.upsertStoredChat(chat);
+        this.upsertStoredChat(chat, "delta");
       }
       this.lastChatsSyncAt = Date.now();
       log.info({ count: payload.length }, "Chats update");
