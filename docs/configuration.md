@@ -8,6 +8,7 @@ Set these in `docker-compose.yml` (or a local `docker-compose.override.yml`).
 | --- | --- | --- |
 | `TRANSPORT` | `stdio` (`http` in Docker) | `http` (Streamable HTTP), `sse` (legacy) or `stdio`. |
 | `MCP_HTTP_ENABLE_JSON_RESPONSE` | `1` | Return JSON directly from POST `/mcp`. Set `0` for SSE-style responses. |
+| `MCP_SERVE_2026` | `1` | Also serve MCP protocol 2026-07-28 on `/mcp` (requests without `initialize` or a session). Clients on 2025-03-26 to 2025-11-25 are served as before either way. Set `0` to serve only those older revisions. |
 | `SESSION_DIR` | `./whatsapp-sessions/baileys` | Session directory (keys and, by default, the message database). |
 | `DB_PATH` | `<SESSION_DIR>/store.sqlite` | Message database. |
 | `MEDIA_DIR` | `./media` | Media files. |
