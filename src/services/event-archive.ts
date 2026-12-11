@@ -123,6 +123,7 @@ export class EventArchive {
         id: string;
         name: string | null;
         extraGuests: number;
+        organizer?: true;
       }>,
       not_going: [] as Array<{ id: string; name: string | null }>,
       maybe: [] as Array<{ id: string; name: string | null }>,
@@ -143,6 +144,25 @@ export class EventArchive {
         groups.going.push({ id, name, extraGuests: row.extra_guests });
       } else if (kind) {
         groups[kind].push({ id, name });
+      }
+    }
+    // WhatsApp counts the organizer as going without a response message,
+    // until they answer otherwise.
+    const stored = this.store.getMessageById(event.message_id);
+    const organizerJid = stored?.from_me ? account.id : stored?.from;
+    if (organizerJid) {
+      const id = this.jids.resolveCanonicalChatId(organizerJid);
+      if (!seen.has(id)) {
+        const contact = this.contacts.getContactSummary(id);
+        groups.going.unshift({
+          id,
+          name:
+            contact?.name ||
+            contact?.pushname ||
+            (stored?.from_me ? account.name || null : null),
+          extraGuests: 0,
+          organizer: true,
+        });
       }
     }
     const iso = (s: number | null) =>

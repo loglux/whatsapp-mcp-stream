@@ -132,6 +132,7 @@ it("stores an event and keeps each person's latest answer", async () => {
   // Survives a restart: everything comes from the database.
   await service.destroy();
   service = new WhatsAppService();
+  await start();
   const result = service.getEventResponses(group, `${group}:EVENT`);
   expect(result).toMatchObject({
     name: "Car boot sale",
@@ -140,12 +141,19 @@ it("stores an event and keeps each person's latest answer", async () => {
     end: "2026-12-12T12:00:00.000Z",
     location: "163 Hillhall Road",
     extraGuestsAllowed: true,
-    counts: { going: 2, extraGuests: 2, not_going: 1, maybe: 0 },
+    counts: { going: 3, extraGuests: 2, not_going: 1, maybe: 0 },
   });
-  expect(result?.responses.going.map((r) => r.name).sort()).toEqual([
-    "Alice",
-    "Bob",
-  ]);
+  // The organizer (our own account here) counts as going, like in WhatsApp.
+  expect(result?.responses.going[0]).toMatchObject({
+    id: me,
+    organizer: true,
+  });
+  expect(
+    result?.responses.going
+      .slice(1)
+      .map((r) => r.name)
+      .sort(),
+  ).toEqual(["Alice", "Bob"]);
   expect(await service.searchMessages("Car boot", 5, group)).toMatchObject([
     { id: `${group}:EVENT`, type: "eventMessage" },
   ]);
