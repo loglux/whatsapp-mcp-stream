@@ -779,5 +779,53 @@ export function registerMessageTools(
     },
   );
 
+  server.tool(
+    "delete_message",
+    'Delete one of your own WhatsApp messages for everyone. This cannot be undone: recipients see "This message was deleted" and the message is also removed from the local archive. WhatsApp allows this within about 2.5 days of sending.',
+    {
+      chat_jid: z
+        .string()
+        .describe(
+          "The chat the message is in (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      message_id: z
+        .string()
+        .min(1)
+        .describe(
+          "The message to delete, as returned by send_message or list_messages (<chat_jid>:<message_key_id>). Must be your own message in chat_jid.",
+        ),
+    },
+    { destructiveHint: true },
+    async ({ chat_jid, message_id }): Promise<CallToolResult> => {
+      try {
+        log.info({ chat_jid, message_id }, "delete_message tool invoked");
+        await whatsappService.deleteMessage(chat_jid, message_id);
+        const result = {
+          success: true,
+          message: "Message deleted for everyone.",
+          messageId: message_id,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error(
+          { err: error, chat_jid, message_id },
+          "delete_message tool failed",
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error deleting ${message_id}: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
   log.info("Message tools registered.");
 }

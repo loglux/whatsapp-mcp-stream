@@ -137,3 +137,28 @@ export function checkEditable(
   }
   return { ok: true };
 }
+
+/**
+ * WhatsApp lets senders delete a message for everyone for about 2 days and
+ * 12 hours after sending it.
+ */
+export const DELETE_WINDOW_MS = 60 * 60 * 60 * 1000;
+
+/** Check that a message can be deleted for everyone by us. */
+export function checkDeletable(
+  msg: any,
+  nowMs: number,
+): { ok: true } | { ok: false; reason: string } {
+  if (!msg?.key?.fromMe) {
+    return { ok: false, reason: "Only your own messages can be deleted" };
+  }
+  const sentMs = messageTimestampSeconds(msg) * 1000;
+  if (!sentMs || nowMs - sentMs > DELETE_WINDOW_MS) {
+    return {
+      ok: false,
+      reason:
+        "WhatsApp only allows deleting for everyone within about 2.5 days of sending",
+    };
+  }
+  return { ok: true };
+}

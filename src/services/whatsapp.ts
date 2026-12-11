@@ -42,6 +42,7 @@ import { ContactPresenter } from "./contact-presenter.js";
 import { PollArchive } from "./poll-archive.js";
 import {
   buildQuotedFromStored,
+  checkDeletable,
   checkEditable,
   messageTimestampSeconds,
   parseMessageRef,
@@ -1871,6 +1872,40 @@ export class WhatsAppService {
         message: { conversation: newText },
         messageTimestamp: messageTimestampSeconds(target),
       },
+    );
+    return sent;
+  }
+
+  /**
+   * Delete one of our own messages for everyone. Refused for other people's
+   * messages and outside WhatsApp's delete window. The message is also
+   * removed from the local index and database, like a `messages.delete`
+   * event would do.
+   */
+  async deleteMessage(chatJid: string, messageId: string): Promise<any> {
+    const normalized = this.jidResolver.resolveLookupJid(chatJid);
+    const target = this.resolveQuotedMessage(
+      messageId,
+      normalized,
+      "message_id",
+    );
+    const check = checkDeletable(target, Date.now());
+    if (!check.ok) {
+      throw new Error(check.reason);
+    }
+    const key = {
+      remoteJid: target.key.remoteJid,
+      id: target.key.id,
+      fromMe: true,
+    };
+    const sent = await this.getSocket().sendMessage(normalized, {
+      delete: key,
+    });
+    this.messageIndexStore.deleteByKey(key);
+    this.storeService?.deleteMessageById(`${key.remoteJid}:${key.id}`);
+    log.info(
+      { jid: normalized, id: key.id },
+      "Deleted own message for everyone",
     );
     return sent;
   }
