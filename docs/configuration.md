@@ -12,8 +12,12 @@ Set these in `docker-compose.yml` (or a local `docker-compose.override.yml`).
 | `SESSION_DIR` | `./whatsapp-sessions/baileys` | Session directory (keys and, by default, the message database). |
 | `DB_PATH` | `<SESSION_DIR>/store.sqlite` | Message database. |
 | `MEDIA_DIR` | `./media` | Media files. |
-| `NOTIFICATIONS_PATH` | `<MEDIA_DIR>/notifications.json` | Notification filters (see [Notifications](tools/notifications.md)). |
-| `SETTINGS_PATH` | `<MEDIA_DIR>/settings.json` | Runtime settings file. |
+| `NOTIFICATIONS_PATH` | `<SESSION_DIR>/config/notifications.json` | Notification filters (see [Notifications](tools/notifications.md)). |
+| `SETTINGS_PATH` | `<SESSION_DIR>/config/settings.json` | Runtime settings file. Older versions kept it in `MEDIA_DIR`; it is moved on start. |
+| `FILES_DIR` | `/app/files` | Folder besides `MEDIA_DIR` that `media_path` may point into. |
+| `MEDIA_FETCH_MAX_MB` | `64` | Largest download for `media_url`. |
+| `MEDIA_FETCH_ALLOWED_HOSTS` | — | Comma-separated host names `media_url` may reach even if they resolve to private addresses. |
+| `MEDIA_FETCH_ALLOW_PRIVATE` | `0` | Set `1` to let `media_url` reach private addresses. |
 | `FFMPEG_PATH` | system `ffmpeg` | Used to convert audio for voice messages. |
 
 ## Logging
@@ -82,7 +86,7 @@ Initial values for the [runtime settings](#admin-ui-runtime-settings).
 ![Admin UI](../screenshots/wamcpstream.png)
 *Admin console with QR linking, status, runtime settings, chat history viewer and export.*
 
-Runtime settings are edited in the admin UI and saved to `SETTINGS_PATH` (default `MEDIA_DIR/settings.json`). Environment variables only set the initial values; saved settings take precedence.
+Runtime settings are edited in the admin UI and saved to `SETTINGS_PATH` (default `SESSION_DIR/config/settings.json`). Environment variables only set the initial values; saved settings take precedence.
 
 | Setting | Default | Description |
 | --- | --- | --- |

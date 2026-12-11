@@ -1,13 +1,13 @@
 import fs from "fs";
-import path from "path";
 import { normalizeMessageContent } from "baileys";
 import { mapMessage } from "../core/mappers.js";
 import { MessageIndexStore } from "./message-index-store.js";
 import { log } from "../utils/logger.js";
+import { writeConfigFile } from "../utils/media-paths.js";
 
 /**
  * Which incoming messages become notifications. Kept in its own file
- * (NOTIFICATIONS_PATH, default <MEDIA_DIR>/notifications.json) next to the
+ * (NOTIFICATIONS_PATH, default <SESSION_DIR>/config/notifications.json) next to the
  * admin settings.
  *
  * `auto_reply_chats` is the list of chats where an assistant may answer on
@@ -172,8 +172,7 @@ export class NotificationHub {
       ...patch,
     });
     try {
-      fs.mkdirSync(path.dirname(this.deps.settingsPath), { recursive: true });
-      fs.writeFileSync(
+      writeConfigFile(
         this.deps.settingsPath,
         JSON.stringify(this.settings, null, 2),
       );

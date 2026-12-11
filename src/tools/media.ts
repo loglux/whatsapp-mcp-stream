@@ -13,7 +13,8 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import crypto from "crypto";
-import axios from "axios";
+import { fetchRemoteMedia } from "../utils/safe-fetch.js";
+import { resolveReadableMediaPath } from "../utils/media-paths.js";
 import { fileTypeFromBuffer } from "file-type";
 
 export function registerMediaTools(
@@ -140,6 +141,25 @@ export function registerMediaTools(
         };
       }
 
+      if (inputType === "path") {
+        try {
+          input = resolveReadableMediaPath(input);
+        } catch (error) {
+          return {
+            content: [
+              {
+                type: "text",
+                text:
+                  error instanceof Error
+                    ? error.message
+                    : "This file path is not allowed.",
+              },
+            ],
+            isError: true,
+          };
+        }
+      }
+
       try {
         const requestFingerprint = crypto
           .createHash("sha256")
@@ -168,10 +188,7 @@ export function registerMediaTools(
           if (inputType === "path") {
             audioPath = input;
           } else if (inputType === "url") {
-            const resp = await axios.get(input, {
-              responseType: "arraybuffer",
-            });
-            const buffer = Buffer.from(resp.data);
+            const buffer = await fetchRemoteMedia(input);
             const detected = await fileTypeFromBuffer(buffer);
             const ext = detected?.ext || "bin";
             tempFilePath = path.join(
@@ -194,32 +211,34 @@ export function registerMediaTools(
             needsCleanup = true;
           }
 
-          if (!audioPath.endsWith(".ogg")) {
-            const convertedPath =
-              await AudioUtils.convertToOpusOggTemp(audioPath);
+          try {
+            if (!audioPath.endsWith(".ogg")) {
+              const convertedPath =
+                await AudioUtils.convertToOpusOggTemp(audioPath);
+              if (needsCleanup && tempFilePath && fs.existsSync(tempFilePath)) {
+                fs.unlinkSync(tempFilePath);
+              }
+              tempFilePath = convertedPath;
+              needsCleanup = true;
+              audioPath = convertedPath;
+              finalMediaPath = audioPath;
+            }
+
+            sentMessage = await whatsappService.sendMedia(
+              recipient_jid,
+              audioPath,
+              caption,
+              true,
+              {
+                idempotencyKey: idempotency_key,
+                requestFingerprint,
+                replyTo: reply_to,
+              },
+            );
+          } finally {
             if (needsCleanup && tempFilePath && fs.existsSync(tempFilePath)) {
               fs.unlinkSync(tempFilePath);
             }
-            tempFilePath = convertedPath;
-            needsCleanup = true;
-            audioPath = convertedPath;
-            finalMediaPath = audioPath;
-          }
-
-          sentMessage = await whatsappService.sendMedia(
-            recipient_jid,
-            audioPath,
-            caption,
-            true,
-            {
-              idempotencyKey: idempotency_key,
-              requestFingerprint,
-              replyTo: reply_to,
-            },
-          );
-
-          if (needsCleanup && tempFilePath && fs.existsSync(tempFilePath)) {
-            fs.unlinkSync(tempFilePath);
           }
         } else {
           if (inputType === "base64") {
@@ -509,10 +528,7 @@ export function registerMediaTools(
         let detectedExt: string | undefined;
 
         if (media_url) {
-          const resp = await axios.get(media_url, {
-            responseType: "arraybuffer",
-          });
-          buffer = Buffer.from(resp.data);
+          buffer = await fetchRemoteMedia(media_url);
           const detected = await fileTypeFromBuffer(buffer);
           detectedMime = detected?.mime;
           detectedExt = detected?.ext;
