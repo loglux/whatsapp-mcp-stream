@@ -2,6 +2,17 @@
 
 Things you can ask an assistant connected to this server, and how it does them. The assistant picks the tools itself; this page shows what happens underneath, so you know what to expect.
 
+## Ready-made prompts
+
+The server also offers four of these workflows as MCP prompts. Clients that support prompts show them in a menu (in Claude Code, as slash commands such as `/mcp__whatsapp__catch_up`); picking one gives the assistant the step-by-step plan below. All four show you the draft and wait for your confirmation before sending anything.
+
+| Prompt | Arguments | Does |
+| --- | --- | --- |
+| `catch_up` — What's new? | `max_chats` (optional) | Unread digest, short summary per chat, suggested replies, then mark read. |
+| `reply_in_chat` — Reply in a chat | `chat`, `intent` | Reads the chat and drafts a quoted reply. |
+| `invite_to_event` — Invite to an event | `chat`, `title`, `when`, `where` (optional) | Builds and sends a WhatsApp event. |
+| `schedule_reminder` — Remind later | `chat`, `when`, `text`, `mention` (optional) | Schedules a message, with an @mention if asked. |
+
 ## IDs in one minute
 
 - **Chats** are JIDs. A person is `<number>@s.whatsapp.net` or `<id>@lid` (a privacy alias for the same person); a group is `<id>@g.us`. The assistant finds them with `list_chats`, `list_groups`, `search_contacts` or `get_chat_by_contact`; it should not guess them.

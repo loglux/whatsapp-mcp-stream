@@ -18,6 +18,7 @@ import { registerAuthTools } from "./tools/auth.js";
 import { registerAdminRoutes } from "./http/admin.js";
 import { SERVER_INSTRUCTIONS } from "./core/server-instructions.js";
 import { registerDocResources } from "./resources/docs.js";
+import { registerPrompts } from "./resources/prompts.js";
 
 const SERVER_INFO: Implementation = {
   name: "whatsapp-mcp-stream",
@@ -308,6 +309,7 @@ export class WhatsAppMcpServer {
 
     this.registerTools(server);
     registerDocResources(server);
+    registerPrompts(server);
     return server;
   }
 
