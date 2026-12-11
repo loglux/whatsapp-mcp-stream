@@ -51,6 +51,7 @@ Initial values for the [runtime settings](#admin-ui-runtime-settings).
 | `WA_SEND_DEDUP_WINDOW_MS` | `45000` | Suppress identical sends to the same chat within this window. |
 | `WA_SCHEDULE_MAX_DELAY_MS` | `3600000` | How late a scheduled message may still be sent (e.g. after downtime); later ones are marked missed. |
 | `WA_SCHEDULE_TICK_MS` | `30000` | How often scheduled messages are checked. |
+| `WA_SEND_ACK_TIMEOUT_MS` | `3000` | How long a send waits for WhatsApp's server acknowledgement. A rejected message fails with the reason; no answer in time counts as sent. `0` disables the wait. |
 | `WA_IDEMPOTENCY_TTL_MS` | `86400000` | How long `idempotency_key` results are kept. |
 
 ## Recovery
