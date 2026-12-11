@@ -113,6 +113,30 @@ export interface StoredPollAddedOption {
   added_at_ms: number;
 }
 
+export interface StoredEvent {
+  chat_jid: string;
+  event_id: string;
+  message_id: string;
+  name: string;
+  description: string | null;
+  start_time: number | null;
+  end_time: number | null;
+  location: string | null;
+  extra_guests_allowed: number;
+  is_canceled: number;
+}
+
+export interface StoredEventResponse {
+  chat_jid: string;
+  event_id: string;
+  responder_jid: string;
+  response_id: string;
+  timestamp_ms: number;
+  /** WhatsApp EventResponseType: 1 going, 2 not going, 3 maybe. */
+  response: number;
+  extra_guests: number;
+}
+
 export interface StoredPollVote {
   chat_jid: string;
   poll_id: string;
@@ -189,6 +213,31 @@ export class MessageStore {
         added_by TEXT,
         added_at_ms INTEGER NOT NULL,
         PRIMARY KEY (chat_jid, poll_id, option_hash)
+      );
+
+      CREATE TABLE IF NOT EXISTS events (
+        chat_jid TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        message_id TEXT REFERENCES messages(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT,
+        start_time INTEGER,
+        end_time INTEGER,
+        location TEXT,
+        extra_guests_allowed INTEGER NOT NULL DEFAULT 0,
+        is_canceled INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (chat_jid, event_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS event_responses (
+        chat_jid TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        responder_jid TEXT NOT NULL,
+        response_id TEXT NOT NULL,
+        timestamp_ms INTEGER NOT NULL,
+        response INTEGER NOT NULL,
+        extra_guests INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (chat_jid, event_id, responder_jid)
       );
 
       CREATE TABLE IF NOT EXISTS media (
@@ -385,6 +434,58 @@ export class MessageStore {
        ON CONFLICT(chat_jid, poll_id, option_hash) DO NOTHING`,
       )
       .run(option);
+  }
+
+  upsertEvent(event: StoredEvent): void {
+    this.db
+      .prepare(
+        `INSERT INTO events (chat_jid, event_id, message_id, name, description, start_time, end_time, location, extra_guests_allowed, is_canceled)
+       VALUES (@chat_jid, @event_id, @message_id, @name, @description, @start_time, @end_time, @location, @extra_guests_allowed, @is_canceled)
+       ON CONFLICT(chat_jid, event_id) DO UPDATE SET
+         message_id = excluded.message_id,
+         name = excluded.name,
+         description = excluded.description,
+         start_time = excluded.start_time,
+         end_time = excluded.end_time,
+         location = excluded.location,
+         extra_guests_allowed = excluded.extra_guests_allowed,
+         is_canceled = excluded.is_canceled`,
+      )
+      .run(event);
+  }
+
+  /** Keep each responder's latest answer; older or repeated ones are ignored. */
+  upsertEventResponse(response: StoredEventResponse): void {
+    this.db
+      .prepare(
+        `INSERT INTO event_responses (chat_jid, event_id, responder_jid, response_id, timestamp_ms, response, extra_guests)
+       VALUES (@chat_jid, @event_id, @responder_jid, @response_id, @timestamp_ms, @response, @extra_guests)
+       ON CONFLICT(chat_jid, event_id, responder_jid) DO UPDATE SET
+         response_id = excluded.response_id,
+         timestamp_ms = excluded.timestamp_ms,
+         response = excluded.response,
+         extra_guests = excluded.extra_guests
+       WHERE excluded.response_id <> event_responses.response_id AND
+         (excluded.timestamp_ms, excluded.response_id) > (event_responses.timestamp_ms, event_responses.response_id)`,
+      )
+      .run(response);
+  }
+
+  readEvent(chatJids: string[], eventId: string) {
+    const chats = chatJids.map(() => "?").join(", ");
+    const where = `chat_jid IN (${chats}) AND event_id = ?`;
+    const event = this.db
+      .prepare(
+        `SELECT * FROM events WHERE ${where} AND message_id IS NOT NULL LIMIT 1`,
+      )
+      .get(...chatJids, eventId) as StoredEvent | undefined;
+    if (!event) return null;
+    const responses = this.db
+      .prepare(
+        `SELECT * FROM event_responses WHERE ${where} ORDER BY timestamp_ms DESC, response_id DESC`,
+      )
+      .all(...chatJids, eventId) as StoredEventResponse[];
+    return { ...event, responses };
   }
 
   readPoll(chatJids: string[], pollId: string) {

@@ -4,6 +4,7 @@ import { WhatsAppService } from "../services/whatsapp.js"; // Removed unused Sim
 import { log } from "../utils/logger.js";
 import { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { normalizeReactionEmoji } from "../core/reaction.js";
+import { parseEventTime } from "../core/event-time.js";
 export function registerMessageTools(
   server: McpServer,
   whatsappService: WhatsAppService,
@@ -873,6 +874,151 @@ export function registerMessageTools(
         return {
           content: [
             { type: "text", text: `Error building unread digest: ${reason}` },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
+    "send_event",
+    "Send a WhatsApp event (a meeting with a date) to a person or group. Participants can answer going, not going or maybe; read the answers with get_event_responses.",
+    {
+      recipient_jid: z
+        .string()
+        .describe(
+          "The recipient JID (e.g., 123456789@s.whatsapp.net or 123456789-12345678@g.us)",
+        ),
+      name: z.string().trim().min(1).max(255).describe("Event title"),
+      start: z
+        .string()
+        .describe(
+          "Start time, ISO 8601 with a time zone offset, e.g. 2026-12-12T09:00:00+00:00",
+        ),
+      end: z
+        .string()
+        .optional()
+        .describe("Optional end time, same format as start"),
+      description: z
+        .string()
+        .max(2048)
+        .optional()
+        .describe("Optional description"),
+      location: z
+        .string()
+        .max(512)
+        .optional()
+        .describe("Optional place, e.g. a name or address"),
+      allow_extra_guests: z
+        .boolean()
+        .optional()
+        .default(false)
+        .describe("Let people say they bring extra guests"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe(
+          "Optional idempotency key. Repeating the same request with the same key returns the original result instead of sending again.",
+        ),
+    },
+    async ({
+      recipient_jid,
+      name,
+      start,
+      end,
+      description,
+      location,
+      allow_extra_guests,
+      idempotency_key,
+    }): Promise<CallToolResult> => {
+      try {
+        const startDate = parseEventTime(start, "start");
+        const endDate = end ? parseEventTime(end, "end") : undefined;
+        if (endDate && endDate <= startDate) {
+          throw new Error("end must be after start");
+        }
+        log.info(
+          { recipient_jid, name: name.slice(0, 120), start, end },
+          "send_event tool invoked",
+        );
+        const sent = await whatsappService.sendEvent(
+          recipient_jid,
+          {
+            name,
+            start: startDate,
+            end: endDate,
+            description,
+            location,
+            extraGuestsAllowed: allow_extra_guests,
+          },
+          { idempotencyKey: idempotency_key },
+        );
+        const result = {
+          success: true,
+          message: "Event sent successfully.",
+          messageId:
+            sent?.key?.remoteJid && sent?.key?.id
+              ? `${sent.key.remoteJid}:${sent.key.id}`
+              : "unknown",
+          start: startDate.toISOString(),
+          end: endDate?.toISOString() ?? null,
+          deduplicated: Boolean(sent?.__deduplicated),
+          idempotencyKey: idempotency_key || null,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error({ err: error, recipient_jid }, "send_event tool failed");
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error sending event to ${recipient_jid}: ${reason}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    },
+  );
+
+  server.tool(
+    "get_event_responses",
+    "Read the answers to a WhatsApp event: who is going (and with how many extra guests), not going or maybe, with names. Use the event message id from send_event or list_messages. Only answers the server has seen are counted.",
+    {
+      chat_id: z.string().describe("The chat the event was sent to"),
+      message_id: z
+        .string()
+        .trim()
+        .min(1)
+        .describe("The event message id (<chat_jid>:<message_key_id>)"),
+    },
+    async ({ chat_id, message_id }): Promise<CallToolResult> => {
+      try {
+        const results = whatsappService.getEventResponses(chat_id, message_id);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                results ?? { status: "event_not_in_archive" },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log.error({ err: error, chat_id }, "get_event_responses tool failed");
+        return {
+          content: [
+            { type: "text", text: `Error reading event responses: ${reason}` },
           ],
           isError: true,
         };

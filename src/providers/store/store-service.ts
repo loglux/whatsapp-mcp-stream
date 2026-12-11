@@ -10,6 +10,8 @@ import {
   StoredPoll,
   StoredPollAddedOption,
   StoredPollVote,
+  StoredEvent,
+  StoredEventResponse,
   StoredMessage,
 } from "../../storage/message-store.js";
 import { log } from "../../utils/logger.js";
@@ -146,6 +148,18 @@ export class StoreService {
 
   upsertPollVote(vote: StoredPollVote): void {
     this.messageStore?.upsertPollVote(vote);
+  }
+
+  upsertEvent(event: StoredEvent): void {
+    this.messageStore?.upsertEvent(event);
+  }
+
+  upsertEventResponse(response: StoredEventResponse): void {
+    this.messageStore?.upsertEventResponse(response);
+  }
+
+  readEvent(chatJids: string[], eventId: string) {
+    return this.messageStore?.readEvent(chatJids, eventId) ?? null;
   }
 
   readPoll(chatJids: string[], pollId: string) {
