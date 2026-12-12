@@ -47,3 +47,25 @@ jobs:
 
       - name: Docker build
         run: docker build -t whatsapp-mcp-stream:ci .
+
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Install the pinned conformance suite
+        run: npm ci --prefix conformance --ignore-scripts
+
+      - name: MCP conformance
+        run: ./conformance/run.sh

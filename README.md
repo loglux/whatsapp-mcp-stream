@@ -99,13 +99,15 @@ npm run format:check   # Prettier
 npm test               # Vitest
 ```
 
+CI also runs the official MCP conformance suite; see [conformance/](conformance/README.md).
+
 Smoke test against a running server (default `http://localhost:3003`):
 
 ```bash
 MCP_BASE_URL=http://localhost:3003 npm run smoke:mcp
 ```
 
-`make help` lists container and diagnostics shortcuts. CI runs install, build, lint, format check, tests and a Docker build on every push and pull request.
+`make help` lists container and diagnostics shortcuts. CI runs install, build, lint, format check, tests, the conformance suite and a Docker build on every pull request and every push to `main`.
 
 ## License
 
