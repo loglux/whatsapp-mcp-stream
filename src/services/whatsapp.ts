@@ -27,6 +27,7 @@ import {
   BaileysClient,
   BaileysLogEvent,
 } from "../providers/wa/baileys-client.js";
+import { mediaFileName } from "../utils/media-file-name.js";
 import { decodeMediaSource, findMedia } from "../core/media-content.js";
 import { WhatsAppSync } from "./whatsapp-sync.js";
 import { GroupAuditEngine } from "./group-audit.js";
@@ -230,20 +231,20 @@ export class WhatsAppService {
         tickMs: Number(process.env.WA_SCHEDULE_TICK_MS) || 30_000,
       },
     );
-    const autoDownloadMaxMbRaw = Number(process.env.AUTO_DOWNLOAD_MAX_MB);
     this.autoDownload = new AutoDownloadManager(
       {
         storeService: this.storeService,
         downloadMedia: (messageId: string) => this.downloadMedia(messageId),
       },
       {
-        enabled: ["true", "1"].includes(
-          (process.env.AUTO_DOWNLOAD_MEDIA || "").toLowerCase(),
-        ),
-        maxBytes:
-          Number.isFinite(autoDownloadMaxMbRaw) && autoDownloadMaxMbRaw > 0
-            ? autoDownloadMaxMbRaw * 1024 * 1024
-            : null,
+        // Read on every message: the admin UI settings are applied to the
+        // environment after this service has been constructed.
+        enabled: () =>
+          ["true", "1"].includes(
+            (process.env.AUTO_DOWNLOAD_MEDIA || "").toLowerCase(),
+          ),
+        maxBytes: () =>
+          (Number(process.env.AUTO_DOWNLOAD_MAX_MB) || 0) * 1024 * 1024,
         concurrency: Number(process.env.WA_AUTO_DOWNLOAD_CONCURRENCY) || 3,
         maxQueued: Number(process.env.WA_AUTO_DOWNLOAD_QUEUE_MAX) || 200,
       },
@@ -2619,13 +2620,7 @@ export class WhatsAppService {
         const mediaDir =
           process.env.MEDIA_DIR || path.join(process.cwd(), "media");
         fs.mkdirSync(mediaDir, { recursive: true });
-        const safeName = (content.fileName || `media_${Date.now()}`).replace(
-          /[^a-zA-Z0-9._-]/g,
-          "_",
-        );
-        const ext = path.extname(safeName) || "";
-        const base = ext ? safeName.replace(ext, "") : safeName;
-        const filename = `${base}_${Date.now()}${ext || ""}`;
+        const filename = mediaFileName(content.fileName, content.mimetype);
         const filePath = path.join(mediaDir, filename);
         try {
           fs.writeFileSync(filePath, data);

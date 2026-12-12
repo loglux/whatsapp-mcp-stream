@@ -161,4 +161,36 @@ describe("AutoDownloadManager.getStats", () => {
     expect(stats.inFlight).toBe(1);
     expect(stats.queued).toBe(1);
   });
+
+  it("follows a setting that changes after construction", async () => {
+    const downloadMedia = vi.fn(async () => undefined);
+    let enabled = false;
+    const manager = new AutoDownloadManager(
+      { storeService: null, downloadMedia },
+      { enabled: () => enabled },
+    );
+    const msg = {
+      key: { remoteJid: "1@s.whatsapp.net", id: "late" },
+      message: { imageMessage: {} },
+    };
+    manager.maybeProcess(msg);
+    expect(downloadMedia).not.toHaveBeenCalled();
+    enabled = true;
+    manager.maybeProcess(msg);
+    await vi.waitFor(() => expect(downloadMedia).toHaveBeenCalledTimes(1));
+    expect(manager.getStats().enabled).toBe(true);
+  });
+
+  it("leaves view-once media alone", () => {
+    const downloadMedia = vi.fn(async () => undefined);
+    const manager = new AutoDownloadManager(
+      { storeService: null, downloadMedia },
+      { enabled: true },
+    );
+    manager.maybeProcess({
+      key: { remoteJid: "1@s.whatsapp.net", id: "once" },
+      message: { imageMessage: { viewOnce: true } },
+    });
+    expect(downloadMedia).not.toHaveBeenCalled();
+  });
 });
