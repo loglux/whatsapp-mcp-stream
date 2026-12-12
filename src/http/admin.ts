@@ -37,6 +37,54 @@ function tokensMatch(provided: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+/** Types the browser may show in place; anything else is offered as a download. */
+const INLINE_MEDIA =
+  /^(image\/(jpeg|png|webp|gif)|audio\/(ogg|mpeg|mp4|aac|amr|wav|webm)|video\/(mp4|webm|3gpp))(;|$)/;
+
+/**
+ * Serve one message's media to the admin chat view, downloading it on first
+ * use. The type comes from the sender, so it is not trusted with anything that
+ * could run in the admin's origin.
+ */
+export async function sendMessageMedia(
+  whatsapp: Pick<WhatsAppService, "getSavedMedia" | "downloadMedia">,
+  messageId: string,
+  res: Response,
+): Promise<void> {
+  let saved = whatsapp.getSavedMedia(messageId);
+  let data: Buffer | null = null;
+  let mimetype = saved?.mimetype || "";
+
+  if (!saved || !fs.existsSync(saved.file_path)) {
+    const media = await whatsapp.downloadMedia(messageId);
+    if (!media) {
+      res.status(404).json({
+        error:
+          "This file is not available: the message arrived before download keys were kept, or it was view-once.",
+      });
+      return;
+    }
+    data = media.data;
+    mimetype = media.mimetype;
+    saved = whatsapp.getSavedMedia(messageId);
+  }
+
+  const inline = INLINE_MEDIA.test(mimetype);
+  res.setHeader("Content-Type", inline ? mimetype : "application/octet-stream");
+  if (!inline) res.setHeader("Content-Disposition", "attachment");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "sandbox");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("Cache-Control", "private, max-age=3600");
+
+  if (saved && fs.existsSync(saved.file_path)) {
+    // sendFile answers range requests, which audio and video seeking needs.
+    res.sendFile(path.resolve(saved.file_path), { dotfiles: "allow" });
+    return;
+  }
+  res.send(data);
+}
+
 export function registerAdminRoutes(
   app: express.Express,
   whatsapp: WhatsAppService,
@@ -567,6 +615,24 @@ export function registerAdminRoutes(
     } catch (error) {
       log.error({ err: error }, "Error listing messages");
       res.status(500).json({ error: "Failed to list messages" });
+    }
+  });
+
+  app.get("/api/message-media", async (req: Request, res: Response) => {
+    const id = String(req.query.id || "").trim();
+    if (!id) {
+      res.status(400).json({ error: "Missing message id" });
+      return;
+    }
+    try {
+      await sendMessageMedia(whatsapp, id, res);
+    } catch (error) {
+      log.warn({ err: error }, "Could not fetch message media");
+      if (!res.headersSent) {
+        res.status(410).json({
+          error: "WhatsApp no longer serves this file.",
+        });
+      }
     }
   });
 

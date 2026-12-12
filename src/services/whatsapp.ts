@@ -27,6 +27,7 @@ import {
   BaileysClient,
   BaileysLogEvent,
 } from "../providers/wa/baileys-client.js";
+import { decodeMediaSource, findMedia } from "../core/media-content.js";
 import { WhatsAppSync } from "./whatsapp-sync.js";
 import { GroupAuditEngine } from "./group-audit.js";
 import { IdempotencyManager } from "./idempotency-manager.js";
@@ -64,7 +65,7 @@ import {
 import {
   ALL_WA_PATCH_NAMES,
   DisconnectReason,
-  downloadContentFromMessage,
+  downloadMediaMessage,
   generateWAMessageFromContent,
   type WAMessage,
   type WAMessageKey,
@@ -2569,6 +2570,11 @@ export class WhatsAppService {
     return await send();
   }
 
+  /** The already saved copy of a message's media, if there is one. */
+  getSavedMedia(messageId: string): StoredMedia | null {
+    return this.storeService?.getMediaByMessageId(messageId) ?? null;
+  }
+
   async downloadMedia(messageId: string): Promise<DownloadedMedia | null> {
     let msg = this.messageIndexStore.getById(messageId);
     if (!msg?.message) {
@@ -2584,38 +2590,28 @@ export class WhatsAppService {
       }
     }
 
-    if (!msg?.message) return null;
-
-    const message = msg.message;
-    let content: any;
-    let type: "image" | "video" | "audio" | "document" | "sticker" | null =
-      null;
-
-    if (message.imageMessage) {
-      content = message.imageMessage;
-      type = "image";
-    } else if (message.videoMessage) {
-      content = message.videoMessage;
-      type = "video";
-    } else if (message.audioMessage) {
-      content = message.audioMessage;
-      type = "audio";
-    } else if (message.documentMessage) {
-      content = message.documentMessage;
-      type = "document";
-    } else if (message.stickerMessage) {
-      content = message.stickerMessage;
-      type = "sticker";
+    if (!msg?.message) {
+      // Not seen since the last start: fall back to the stored descriptor.
+      const source = this.storeService?.getMediaSource(messageId);
+      if (!source) return null;
+      msg = decodeMediaSource(source) as any;
     }
 
-    if (!content || !type) return null;
+    const media = findMedia(msg!.message);
+    if (!media) return null;
+    const { content } = media;
 
-    const stream = await downloadContentFromMessage(content, type);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) {
-      chunks.push(Buffer.from(chunk));
-    }
-    const data = Buffer.concat(chunks);
+    // Baileys asks the phone to upload the file again if WhatsApp has
+    // already removed it from its servers.
+    const socket = this.client.getSocket() as any;
+    const data = await downloadMediaMessage(
+      msg as any,
+      "buffer",
+      {},
+      socket
+        ? { reuploadRequest: socket.updateMediaMessage, logger: log as any }
+        : undefined,
+    );
 
     if (this.storeService) {
       const existing = this.storeService.getMediaByMessageId(messageId);

@@ -3,6 +3,7 @@ import {
   mapMessage,
   resolveStoredSender,
 } from "../core/mappers.js";
+import { encodeMediaSource } from "../core/media-content.js";
 import { MessageIndexStore } from "./message-index-store.js";
 import type { StoreService } from "../providers/store/store-service.js";
 import type {
@@ -38,6 +39,12 @@ export class StorageWriter {
       type: mapped.type,
     };
     store.upsertMessage(record);
+    this.keepMediaSource(mapped.id, mapped.to, msg);
+  }
+
+  private keepMediaSource(id: string, chatJid: string, msg: any): void {
+    const source = encodeMediaSource(msg);
+    if (source) this.deps.storeService?.upsertMediaSource(id, chatJid, source);
   }
 
   updateMessageContent(msg: any): void {
@@ -52,6 +59,8 @@ export class StorageWriter {
     );
     if (changes === 0) {
       this.upsertMessage(msg);
+    } else {
+      this.keepMediaSource(mapped.id, mapped.to, msg);
     }
   }
 

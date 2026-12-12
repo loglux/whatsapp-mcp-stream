@@ -543,6 +543,10 @@
             justify-content: flex-end;
         }
         .msg-time { font-size: 10.5px; color: var(--muted); }
+        .msg-media { margin-top: 6px; font-size: 12px; }
+        .msg-media-btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; width: auto; }
+        .msg-media img, .msg-media video { max-width: 260px; max-height: 320px; border-radius: 8px; display: block; }
+        .msg-media audio { width: 240px; max-width: 100%; }
         .msg-media-badge {
             font-size: 10px;
             background: rgba(94,227,255,0.15);
@@ -803,7 +807,8 @@
             const entry = document.createElement('div');
             entry.className = `log-entry ${type}`;
             const timestamp = new Date().toLocaleTimeString();
-            entry.innerHTML = `<span class="timestamp">[${timestamp}]</span> <span class="${type}">${message}</span>`;
+            entry.innerHTML = `<span class="timestamp">[${timestamp}]</span> <span class="${type}"></span>`;
+            entry.lastElementChild.textContent = message;
             logEntries.prepend(entry);
         }
 
@@ -1197,9 +1202,14 @@
                 .replace(/'/g, '&#39;');
         }
 
+        // Stored timestamps are milliseconds; older rows may hold seconds.
+        function toDate(ts) {
+            return new Date(ts < 1e11 ? ts * 1000 : ts);
+        }
+
         function fmtChatTime(ts) {
             if (!ts) return '';
-            const d = new Date(ts * 1000);
+            const d = toDate(ts);
             const now = new Date();
             const isToday = d.toDateString() === now.toDateString();
             if (isToday) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -1211,12 +1221,12 @@
 
         function fmtMsgTime(ts) {
             if (!ts) return '';
-            return new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            return toDate(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         }
 
         function fmtMsgDate(ts) {
             if (!ts) return '';
-            const d = new Date(ts * 1000);
+            const d = toDate(ts);
             const now = new Date();
             if (d.toDateString() === now.toDateString()) return 'Today';
             const yesterday = new Date(now);
@@ -1407,6 +1417,56 @@
             await fetchAndRenderMessages(jid, true);
         }
 
+        const MEDIA_ACTIONS = {
+            imageMessage: 'Show photo',
+            stickerMessage: 'Show sticker',
+            audioMessage: 'Play audio',
+            videoMessage: 'Play video',
+            documentMessage: 'Download file',
+        };
+
+        // Fetched only on request, so opening a chat downloads nothing.
+        async function showMedia(msg, button) {
+            const box = button.parentElement;
+            button.disabled = true;
+            button.textContent = 'Loading…';
+            try {
+                const response = await fetch(`${API_BASE}/api/message-media?id=${encodeURIComponent(msg.id)}`);
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({}));
+                    throw new Error(error.error || `HTTP ${response.status}`);
+                }
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const inline = blob.type !== 'application/octet-stream';
+                let element;
+                if (inline && (msg.type === 'imageMessage' || msg.type === 'stickerMessage')) {
+                    element = document.createElement('img');
+                } else if (inline && msg.type === 'audioMessage') {
+                    element = document.createElement('audio');
+                } else if (inline && msg.type === 'videoMessage') {
+                    element = document.createElement('video');
+                }
+                if (element) {
+                    element.src = url;
+                    if (element.tagName !== 'IMG') {
+                        element.controls = true;
+                        element.autoplay = true;
+                    }
+                } else {
+                    element = document.createElement('a');
+                    element.href = url;
+                    element.download = msg.body || 'file';
+                    element.textContent = 'Save file';
+                }
+                box.replaceChildren(element);
+            } catch (e) {
+                const note = document.createElement('em');
+                note.textContent = e.message;
+                box.replaceChildren(note);
+            }
+        }
+
         function renderMessages(messages, prepend = false) {
             const scroll = document.getElementById('msgScroll');
             if (!scroll) return;
@@ -1438,6 +1498,7 @@
                 wrap.className = 'msg-wrap' + (fromMe ? ' from-me' : '');
 
                 const label = mediaLabel(msg.type, msg.has_media);
+                const action = msg.has_media ? MEDIA_ACTIONS[msg.type] : undefined;
                 const mediaBadge = label ? `<span class="msg-media-badge">${escHtml(label)}</span>` : '';
                 const bodyText = msg.body
                     ? escHtml(msg.body)
@@ -1447,10 +1508,13 @@
                     <div class="msg-bubble">
                         ${bodyText}
                         ${mediaBadge}
+                        ${action ? `<div class="msg-media"><button type="button" class="msg-media-btn">${escHtml(action)}</button></div>` : ''}
                         <div class="msg-meta">
                             <span class="msg-time">${fmtMsgTime(msg.timestamp)}</span>
                         </div>
                     </div>`;
+                const button = wrap.querySelector('.msg-media-btn');
+                if (button) button.addEventListener('click', () => showMedia(msg, button));
                 frag.appendChild(wrap);
             });
 

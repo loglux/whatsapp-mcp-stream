@@ -11,6 +11,8 @@ Everything is stored in Docker volumes, so it survives container rebuilds.
 | Media and settings | `MEDIA_DIR` | Downloaded and uploaded files, `settings.json`. |
 | Logs | `logs/` | Rotated by size (see [Configuration](configuration.md#logging)). |
 
+The message database keeps text, and for photos, videos, voice notes, documents and stickers also WhatsApp's download key, so the admin chat view and `download_media` can fetch a file on request, also after a restart. View-once media gets no key. Messages received before 1.11.0 have none and can only be fetched until the next restart. WhatsApp removes files from its servers after a while; the phone is then asked to upload them again, which needs the phone online and still holding the file. Turn on auto-download to keep your own copies.
+
 ## Upgrading from the multi-file auth state
 
 Older versions kept the session keys as many JSON files (`creds.json`, `pre-key-*.json`, `session-*.json`, …). On the first start after upgrading, they are copied into `auth.sqlite` automatically; no QR scan is needed.
