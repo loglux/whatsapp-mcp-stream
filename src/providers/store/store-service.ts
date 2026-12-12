@@ -251,6 +251,18 @@ export class StoreService {
       : [];
   }
 
+  upsertMediaSource(
+    messageId: string,
+    chatJid: string,
+    message: Uint8Array,
+  ): void {
+    this.messageStore?.upsertMediaSource(messageId, chatJid, message);
+  }
+
+  getMediaSource(messageId: string): Uint8Array | null {
+    return this.messageStore?.getMediaSource(messageId) ?? null;
+  }
+
   getMediaByMessageId(messageId: string): StoredMedia | null {
     return this.messageStore
       ? this.messageStore.getMediaByMessageId(messageId)

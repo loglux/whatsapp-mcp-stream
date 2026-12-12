@@ -27,6 +27,8 @@ import {
   BaileysClient,
   BaileysLogEvent,
 } from "../providers/wa/baileys-client.js";
+import { mediaFileName } from "../utils/media-file-name.js";
+import { decodeMediaSource, findMedia } from "../core/media-content.js";
 import { WhatsAppSync } from "./whatsapp-sync.js";
 import { GroupAuditEngine } from "./group-audit.js";
 import { IdempotencyManager } from "./idempotency-manager.js";
@@ -64,7 +66,7 @@ import {
 import {
   ALL_WA_PATCH_NAMES,
   DisconnectReason,
-  downloadContentFromMessage,
+  downloadMediaMessage,
   generateWAMessageFromContent,
   type WAMessage,
   type WAMessageKey,
@@ -229,20 +231,20 @@ export class WhatsAppService {
         tickMs: Number(process.env.WA_SCHEDULE_TICK_MS) || 30_000,
       },
     );
-    const autoDownloadMaxMbRaw = Number(process.env.AUTO_DOWNLOAD_MAX_MB);
     this.autoDownload = new AutoDownloadManager(
       {
         storeService: this.storeService,
         downloadMedia: (messageId: string) => this.downloadMedia(messageId),
       },
       {
-        enabled: ["true", "1"].includes(
-          (process.env.AUTO_DOWNLOAD_MEDIA || "").toLowerCase(),
-        ),
-        maxBytes:
-          Number.isFinite(autoDownloadMaxMbRaw) && autoDownloadMaxMbRaw > 0
-            ? autoDownloadMaxMbRaw * 1024 * 1024
-            : null,
+        // Read on every message: the admin UI settings are applied to the
+        // environment after this service has been constructed.
+        enabled: () =>
+          ["true", "1"].includes(
+            (process.env.AUTO_DOWNLOAD_MEDIA || "").toLowerCase(),
+          ),
+        maxBytes: () =>
+          (Number(process.env.AUTO_DOWNLOAD_MAX_MB) || 0) * 1024 * 1024,
         concurrency: Number(process.env.WA_AUTO_DOWNLOAD_CONCURRENCY) || 3,
         maxQueued: Number(process.env.WA_AUTO_DOWNLOAD_QUEUE_MAX) || 200,
       },
@@ -2569,6 +2571,11 @@ export class WhatsAppService {
     return await send();
   }
 
+  /** The already saved copy of a message's media, if there is one. */
+  getSavedMedia(messageId: string): StoredMedia | null {
+    return this.storeService?.getMediaByMessageId(messageId) ?? null;
+  }
+
   async downloadMedia(messageId: string): Promise<DownloadedMedia | null> {
     let msg = this.messageIndexStore.getById(messageId);
     if (!msg?.message) {
@@ -2584,38 +2591,28 @@ export class WhatsAppService {
       }
     }
 
-    if (!msg?.message) return null;
-
-    const message = msg.message;
-    let content: any;
-    let type: "image" | "video" | "audio" | "document" | "sticker" | null =
-      null;
-
-    if (message.imageMessage) {
-      content = message.imageMessage;
-      type = "image";
-    } else if (message.videoMessage) {
-      content = message.videoMessage;
-      type = "video";
-    } else if (message.audioMessage) {
-      content = message.audioMessage;
-      type = "audio";
-    } else if (message.documentMessage) {
-      content = message.documentMessage;
-      type = "document";
-    } else if (message.stickerMessage) {
-      content = message.stickerMessage;
-      type = "sticker";
+    if (!msg?.message) {
+      // Not seen since the last start: fall back to the stored descriptor.
+      const source = this.storeService?.getMediaSource(messageId);
+      if (!source) return null;
+      msg = decodeMediaSource(source) as any;
     }
 
-    if (!content || !type) return null;
+    const media = findMedia(msg!.message);
+    if (!media) return null;
+    const { content } = media;
 
-    const stream = await downloadContentFromMessage(content, type);
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream) {
-      chunks.push(Buffer.from(chunk));
-    }
-    const data = Buffer.concat(chunks);
+    // Baileys asks the phone to upload the file again if WhatsApp has
+    // already removed it from its servers.
+    const socket = this.client.getSocket() as any;
+    const data = await downloadMediaMessage(
+      msg as any,
+      "buffer",
+      {},
+      socket
+        ? { reuploadRequest: socket.updateMediaMessage, logger: log as any }
+        : undefined,
+    );
 
     if (this.storeService) {
       const existing = this.storeService.getMediaByMessageId(messageId);
@@ -2623,13 +2620,7 @@ export class WhatsAppService {
         const mediaDir =
           process.env.MEDIA_DIR || path.join(process.cwd(), "media");
         fs.mkdirSync(mediaDir, { recursive: true });
-        const safeName = (content.fileName || `media_${Date.now()}`).replace(
-          /[^a-zA-Z0-9._-]/g,
-          "_",
-        );
-        const ext = path.extname(safeName) || "";
-        const base = ext ? safeName.replace(ext, "") : safeName;
-        const filename = `${base}_${Date.now()}${ext || ""}`;
+        const filename = mediaFileName(content.fileName, content.mimetype);
         const filePath = path.join(mediaDir, filename);
         try {
           fs.writeFileSync(filePath, data);

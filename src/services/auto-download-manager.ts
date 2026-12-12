@@ -9,8 +9,9 @@ export interface AutoDownloadDeps {
 }
 
 export interface AutoDownloadOptions {
-  enabled?: boolean;
-  maxBytes?: number | null;
+  /** A function is asked each time, so a setting changed later takes effect. */
+  enabled?: boolean | (() => boolean);
+  maxBytes?: number | null | (() => number | null);
   concurrency?: number;
   maxQueued?: number;
 }
@@ -24,16 +25,20 @@ export type MediaPayloadType =
 
 export class AutoDownloadManager {
   private readonly queue: ConcurrencyQueue;
-  private readonly enabled: boolean;
-  private readonly maxBytes: number | null;
+  private readonly isEnabled: () => boolean;
+  private readonly maxBytes: () => number | null;
 
   constructor(
     private readonly deps: AutoDownloadDeps,
     options: AutoDownloadOptions = {},
   ) {
-    this.enabled = options.enabled ?? false;
-    this.maxBytes =
-      options.maxBytes && options.maxBytes > 0 ? options.maxBytes : null;
+    const { enabled = false, maxBytes = null } = options;
+    this.isEnabled = typeof enabled === "function" ? enabled : () => enabled;
+    const limit = typeof maxBytes === "function" ? maxBytes : () => maxBytes;
+    this.maxBytes = () => {
+      const value = limit();
+      return value && value > 0 ? value : null;
+    };
     this.queue = new ConcurrencyQueue({
       concurrency: Math.max(1, options.concurrency ?? 3),
       maxQueued: Math.max(0, options.maxQueued ?? 200),
@@ -63,13 +68,13 @@ export class AutoDownloadManager {
   }
 
   maybeProcess(msg: any): void {
-    if (!this.enabled) return;
+    if (!this.isEnabled()) return;
     if (!msg?.message) return;
     const jid = msg?.key?.remoteJid;
     if (jid === "status@broadcast") return;
 
     const payload = AutoDownloadManager.extractMediaPayload(msg.message);
-    if (!payload) return;
+    if (!payload || payload.content?.viewOnce) return;
 
     const messageId = MessageIndexStore.serializeMessageId(msg);
     if (this.deps.storeService?.getMediaByMessageId(messageId)) return;
@@ -80,9 +85,10 @@ export class AutoDownloadManager {
       payload.content?.fileLength?.toNumber?.() ??
       payload.content?.fileSize?.toNumber?.();
     const size = rawSize ? Number(rawSize) : null;
-    if (this.maxBytes && size && size > this.maxBytes) {
+    const maxBytes = this.maxBytes();
+    if (maxBytes && size && size > maxBytes) {
       log.info(
-        { messageId, size, maxBytes: this.maxBytes },
+        { messageId, size, maxBytes },
         "Skipping auto-download: media too large",
       );
       return;
@@ -101,7 +107,7 @@ export class AutoDownloadManager {
     return {
       inFlight: this.queue.inFlight,
       queued: this.queue.queued,
-      enabled: this.enabled,
+      enabled: this.isEnabled(),
     };
   }
 }

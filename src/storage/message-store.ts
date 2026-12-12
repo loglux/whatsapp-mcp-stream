@@ -6,6 +6,11 @@ import { log } from "../utils/logger.js";
 const require = createRequire(import.meta.url);
 const Database = require("better-sqlite3");
 
+/** A LIKE pattern for "contains this text": % and _ stand for themselves. */
+function likeContains(text: string): string {
+  return `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
 export interface StoredChat {
   id: string;
   name: string;
@@ -289,6 +294,12 @@ export class MessageStore {
         filename TEXT,
         mimetype TEXT,
         size INTEGER
+      );
+
+      CREATE TABLE IF NOT EXISTS media_sources (
+        message_id TEXT PRIMARY KEY,
+        chat_jid TEXT,
+        message BLOB NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS contacts (
@@ -696,7 +707,7 @@ export class MessageStore {
   }
 
   listChatsForAdmin(limit = 50, offset = 0, search = ""): AdminChat[] {
-    const like = search ? `%${search}%` : "";
+    const like = search ? likeContains(search) : "";
     const stmt = this.db.prepare(
       `WITH enriched AS (
          SELECT
@@ -731,7 +742,7 @@ export class MessageStore {
          LEFT JOIN contacts ct_pn ON ct_pn.jid = lm.pn_jid
        )
        SELECT * FROM enriched
-       WHERE (? = '' OR display_name LIKE ?)
+       WHERE (? = '' OR display_name LIKE ? ESCAPE '\\')
        ORDER BY timestamp DESC
        LIMIT ? OFFSET ?`,
     );
@@ -739,7 +750,7 @@ export class MessageStore {
   }
 
   countChatsForAdmin(search = ""): number {
-    const like = search ? `%${search}%` : "";
+    const like = search ? likeContains(search) : "";
     const stmt = this.db.prepare(
       `WITH enriched AS (
          SELECT
@@ -765,7 +776,7 @@ export class MessageStore {
          LEFT JOIN contacts ct_pn ON ct_pn.jid = lm.pn_jid
        )
        SELECT COUNT(*) as count FROM enriched
-       WHERE (? = '' OR display_name LIKE ?)`,
+       WHERE (? = '' OR display_name LIKE ? ESCAPE '\\')`,
     );
     return (stmt.get(like, like) as { count: number }).count;
   }
@@ -800,11 +811,34 @@ export class MessageStore {
   deleteMessageById(id: string): void {
     const stmt = this.db.prepare(`DELETE FROM messages WHERE id = ?`);
     stmt.run(id);
+    this.db.prepare(`DELETE FROM media_sources WHERE message_id = ?`).run(id);
   }
 
   deleteMessagesByChat(jid: string): void {
     const stmt = this.db.prepare(`DELETE FROM messages WHERE chat_jid = ?`);
     stmt.run(jid);
+    this.db.prepare(`DELETE FROM media_sources WHERE chat_jid = ?`).run(jid);
+  }
+
+  /** Download descriptor of a media message, so it survives a restart. */
+  upsertMediaSource(
+    messageId: string,
+    chatJid: string,
+    message: Uint8Array,
+  ): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO media_sources (message_id, chat_jid, message)
+       VALUES (?, ?, ?)`,
+      )
+      .run(messageId, chatJid, Buffer.from(message));
+  }
+
+  getMediaSource(messageId: string): Uint8Array | null {
+    const row = this.db
+      .prepare(`SELECT message FROM media_sources WHERE message_id = ?`)
+      .get(messageId);
+    return row?.message ?? null;
   }
 
   insertMessageReaction(messageId: string, dataJson: string): void {
@@ -861,11 +895,11 @@ export class MessageStore {
     const stmt = this.db.prepare(
       `SELECT id, chat_jid, sender AS "from", recipient AS "to", timestamp, from_me, body, has_media, type
        FROM messages
-       WHERE body LIKE ?
+       WHERE body LIKE ? ESCAPE '\\'
        ORDER BY timestamp DESC
        LIMIT ?`,
     );
-    return stmt.all(`%${query}%`, limit);
+    return stmt.all(likeContains(query), limit);
   }
 
   upsertMedia(record: StoredMedia): void {
@@ -947,11 +981,12 @@ export class MessageStore {
     const stmt = this.db.prepare(
       `SELECT jid, name, pushname, number, is_group, is_my_contact, updated_at
        FROM contacts
-       WHERE name LIKE ? OR pushname LIKE ? OR number LIKE ? OR jid LIKE ?
+       WHERE name LIKE ? ESCAPE '\\' OR pushname LIKE ? ESCAPE '\\'
+          OR number LIKE ? ESCAPE '\\' OR jid LIKE ? ESCAPE '\\'
        ORDER BY updated_at DESC
        LIMIT ?`,
     );
-    const q = `%${query}%`;
+    const q = likeContains(query);
     return stmt.all(q, q, q, q, limit);
   }
 
