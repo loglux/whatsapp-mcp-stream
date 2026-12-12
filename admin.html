@@ -543,6 +543,12 @@
             justify-content: flex-end;
         }
         .msg-time { font-size: 10.5px; color: var(--muted); }
+        .msg-author { font-size: 12px; font-weight: 600; color: #4fc3b0; margin-bottom: 2px; }
+        .msg-quote { border-left: 3px solid #25d366; background: rgba(255,255,255,0.05); border-radius: 4px; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; }
+        .msg-quote b { display: block; color: #25d366; }
+        .msg-quote span { color: var(--muted); }
+        .msg-reactions { display: flex; gap: 4px; margin-top: 4px; }
+        .msg-reactions span { background: rgba(255,255,255,0.08); border-radius: 10px; padding: 1px 7px; font-size: 13px; cursor: default; }
         .poll-card { min-width: 240px; }
         .poll-question { font-weight: 600; margin-bottom: 6px; }
         .poll-option { margin-bottom: 8px; }
@@ -1568,9 +1574,12 @@
 
                 wrap.innerHTML = `
                     <div class="msg-bubble">
+                        ${msg.author ? `<div class="msg-author">${escHtml(msg.author)}</div>` : ''}
+                        ${msg.quote ? `<div class="msg-quote"><b>${escHtml(msg.quote.author)}</b><span>${escHtml(msg.quote.text)}</span></div>` : ''}
                         ${bodyText}
                         ${mediaBadge}
                         ${action ? `<div class="msg-media"><button type="button" class="msg-media-btn">${escHtml(action)}</button></div>` : ''}
+                        ${msg.reactions ? `<div class="msg-reactions">${msg.reactions.map(r => `<span title="${escHtml(r.by.join(', '))}">${escHtml(r.emoji)}${r.by.length > 1 ? ' ' + r.by.length : ''}</span>`).join('')}</div>` : ''}
                         <div class="msg-meta">
                             <span class="msg-time">${fmtMsgTime(msg.timestamp)}</span>
                         </div>

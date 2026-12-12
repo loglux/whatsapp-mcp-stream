@@ -251,6 +251,24 @@ export class StoreService {
       : [];
   }
 
+  upsertMessageQuote(
+    messageId: string,
+    chatJid: string,
+    quote: { quotedId: string; author: string; text: string },
+  ): void {
+    this.messageStore?.upsertMessageQuote(messageId, chatJid, quote);
+  }
+
+  getMessageQuote(
+    messageId: string,
+  ): { quotedId: string; author: string; text: string } | null {
+    return this.messageStore?.getMessageQuote(messageId) ?? null;
+  }
+
+  listReactionEvents(messageId: string): string[] {
+    return this.messageStore?.listReactionEvents(messageId) ?? [];
+  }
+
   upsertMediaSource(
     messageId: string,
     chatJid: string,

@@ -29,6 +29,10 @@ import {
 } from "../providers/wa/baileys-client.js";
 import { mediaFileName } from "../utils/media-file-name.js";
 import { decodeMediaSource, findMedia } from "../core/media-content.js";
+import {
+  summariseReactions,
+  type ReactionSummary,
+} from "../core/reaction-summary.js";
 import { WhatsAppSync } from "./whatsapp-sync.js";
 import { GroupAuditEngine } from "./group-audit.js";
 import { IdempotencyManager } from "./idempotency-manager.js";
@@ -85,6 +89,14 @@ const MARK_READ_RECENT_LIMIT = 20;
 type PollTally = NonNullable<ReturnType<PollArchive["getResults"]>>;
 
 type EventAnswers = NonNullable<ReturnType<EventArchive["getResponses"]>>;
+
+type AdminMessage = StoredMessage & {
+  author?: string;
+  reactions?: ReactionSummary[];
+  quote?: { author: string; text: string };
+  poll?: PollTally;
+  event?: EventAnswers;
+};
 
 export class WhatsAppService {
   private latestQrCode: string | null = null;
@@ -1311,20 +1323,61 @@ export class WhatsAppService {
     total: number;
   } {
     if (!this.storeService) return { messages: [], total: 0 };
+    const isGroup = jid.endsWith("@g.us");
     const messages = this.storeService
       .listMessagesPage(jid, limit, offset)
-      .map((message) => {
-        if (message.type === "pollCreationMessage") {
-          const poll = this.pollArchive.getResults(jid, message.id);
-          return poll ? { ...message, poll } : message;
-        }
-        if (message.type === "eventMessage") {
-          const event = this.eventArchive.getResponses(jid, message.id);
-          return event ? { ...message, event } : message;
-        }
-        return message;
-      });
+      .map((message) => this.describeForAdmin(message, isGroup));
     return { messages, total: this.storeService.countMessages(jid) };
+  }
+
+  private describeForAdmin(
+    message: StoredMessage,
+    isGroup: boolean,
+  ): AdminMessage {
+    const result: AdminMessage = { ...message };
+    const jid = message.chat_jid;
+    if (isGroup && !message.from_me) {
+      result.author = this.displayName(message.from);
+    }
+    const reactions = summariseReactions(
+      this.storeService?.listReactionEvents(message.id) ?? [],
+    );
+    if (reactions.length) {
+      result.reactions = reactions.map(({ emoji, by }) => ({
+        emoji,
+        by: by.map((who) => this.displayName(who)),
+      }));
+    }
+    const quote = this.storeService?.getMessageQuote(message.id);
+    if (quote) {
+      result.quote = {
+        author: quote.author ? this.displayName(quote.author) : "",
+        text: quote.text,
+      };
+    }
+    if (message.type === "pollCreationMessage") {
+      const poll = this.pollArchive.getResults(jid, message.id);
+      if (poll) result.poll = poll;
+    }
+    if (message.type === "eventMessage") {
+      const event = this.eventArchive.getResponses(jid, message.id);
+      if (event) result.event = event;
+    }
+    return result;
+  }
+
+  /** A name for people; the phone number, or the raw id, when none is known. */
+  private displayName(who: string): string {
+    if (who === "me") return "You";
+    const jid = JidResolver.normalizeJid(who);
+    if (jid === JidResolver.normalizeJid(this.ownJid || "")) return "You";
+    const name = this.contactPresenter.getBestContactName(jid);
+    if (name) return name;
+    const mapped = JidResolver.isLidJid(jid)
+      ? this.storeService?.getPnForLid(jid)
+      : null;
+    const phone = mapped?.pnNumber || mapped?.pnJid?.split("@")[0];
+    return phone ? `+${phone}` : jid.split("@")[0];
   }
 
   getAutoDownloadStats(): {
