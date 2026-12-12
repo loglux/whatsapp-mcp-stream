@@ -4,6 +4,10 @@ There is **no built-in authentication** on `/mcp`, `/admin` or `/api/*`. Anyone 
 
 - Do not expose port 3003 to the internet directly.
 - In production, put an authenticating gateway in front of it, for example [authmcp-gateway](https://github.com/loglux/authmcp-gateway).
+- Web pages open in your browser are kept out, even on a local network:
+  - State-changing requests whose `Origin` does not match `Host` are refused (cross-site requests).
+  - The `Host` name must be an IP address, `localhost`, a single-label name (`nas`, a Docker service name), a `.local`, `.lan`, `.home.arpa`, `.internal` or `.localhost` name, the host of the public media URL, or one listed in `ALLOWED_HOSTS` (DNS rebinding). On `/mcp` this applies only to requests sent by a browser.
+  - This is not authentication: any program or person that can reach the port still has full access.
 - Upload endpoints can additionally require a token (see [Media](tools/media.md#upload-api)).
 - Message texts, names, poll questions and files come from other people. The server tells the assistant to treat them as data, not instructions, but an assistant with send rights can still be misled; keep a human in the loop for anything sensitive.
 - What the assistant asks the server to fetch or read is limited, because those arguments can be steered by text in an incoming message:

@@ -1,0 +1,41 @@
+# The suite moves on while CI stays on the pinned version. This run says when a
+# newer one is out and whether we still pass it; it changes nothing. It fails as
+# long as the pin is behind, so that somebody gets told.
+name: Conformance (latest)
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Look for a newer suite
+        id: suite
+        run: echo "version=$(node conformance/newer.js)" >> "$GITHUB_OUTPUT"
+
+      - name: Run it
+        if: steps.suite.outputs.version != ''
+        env:
+          VERSION: ${{ steps.suite.outputs.version }}
+        run: |
+          npm ci
+          npm run build
+          npm install --prefix "$RUNNER_TEMP/suite" --ignore-scripts --no-audit --no-fund "@modelcontextprotocol/conformance@$VERSION"
+          result=passes
+          CONFORMANCE_BIN="$RUNNER_TEMP/suite/node_modules/.bin/conformance" ./conformance/run.sh || result="FAILS (see the log)"
+          echo "Conformance suite $VERSION is out; this server $result. Update conformance/package.json, see conformance/README.md." >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Conformance suite $VERSION is out; this server $result."
+          exit 1

@@ -37,4 +37,4 @@ tmp/
 temp/
 
 # Chrome PID tracking file
-.chrome-pids.json
+.chrome-pids.jsonconformance

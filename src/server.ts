@@ -25,6 +25,7 @@ import { registerMediaTools } from "./tools/media.js";
 import { registerAuthTools } from "./tools/auth.js";
 import { registerNotificationTools } from "./tools/notifications.js";
 import { registerAdminRoutes } from "./http/admin.js";
+import { originGuard } from "./http/origin-guard.js";
 import { registerEventRoutes } from "./http/events.js";
 import { SERVER_INSTRUCTIONS } from "./core/server-instructions.js";
 import { registerDocResources } from "./resources/docs.js";
@@ -343,9 +344,13 @@ export class WhatsAppMcpServer {
     registerMessageTools(server, this.whatsapp);
     registerMediaTools(server, this.whatsapp);
 
-    server.registerTool("ping", {}, async () => ({
-      content: [{ type: "text", text: "pong" }],
-    }));
+    server.registerTool(
+      "ping",
+      { description: "Check that the server responds. Returns pong." },
+      async () => ({
+        content: [{ type: "text", text: "pong" }],
+      }),
+    );
 
     // Apply annotations via SDK 1.29+ native support (avoids zodToJsonSchema
     // incompatibility between Zod 3 tool schemas and Zod 4 empty schemas).
@@ -454,6 +459,7 @@ export class WhatsAppMcpServer {
   private async startSseTransport(port = 3001) {
     log.info(`Starting MCP server with SSE transport on port ${port}...`);
     const app = express();
+    app.use(originGuard);
     app.use(express.json({ limit: "10mb" }));
 
     this.registerAdminRoutes(app);
@@ -575,6 +581,7 @@ export class WhatsAppMcpServer {
       : null;
 
     const app = express();
+    app.use(originGuard);
     app.use(express.json({ limit: "10mb" }));
 
     this.registerAdminRoutes(app);
@@ -779,11 +786,13 @@ export class WhatsAppMcpServer {
           "Resolved MCP HTTP transport from existing session map",
         );
       } else if (sessionId && !this.httpSessions[sessionId]) {
-        res.status(400).json({
+        // 404 tells the client its session is gone (for example after a
+        // restart) and that it has to initialize again.
+        res.status(404).json({
           jsonrpc: "2.0",
           error: {
-            code: -32000,
-            message: "Bad Request: Invalid session ID",
+            code: -32001,
+            message: "Session not found",
           },
           id: req.body?.id ?? null,
         });
@@ -989,8 +998,12 @@ export class WhatsAppMcpServer {
       res: Response,
     ): Promise<void> => {
       const sessionId = req.headers["mcp-session-id"] as string | undefined;
-      if (!sessionId || !this.httpSessions[sessionId]) {
-        res.status(400).send("Invalid or missing session ID");
+      if (!sessionId) {
+        res.status(400).send("Missing session ID");
+        return;
+      }
+      if (!this.httpSessions[sessionId]) {
+        res.status(404).send("Session not found");
         return;
       }
       const transport = this.httpSessions[sessionId].transport;
