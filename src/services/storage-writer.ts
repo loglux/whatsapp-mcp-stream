@@ -4,6 +4,7 @@ import {
   resolveStoredSender,
 } from "../core/mappers.js";
 import { encodeMediaSource } from "../core/media-content.js";
+import { extractQuote } from "../core/message-quote.js";
 import { MessageIndexStore } from "./message-index-store.js";
 import type { StoreService } from "../providers/store/store-service.js";
 import type {
@@ -40,6 +41,8 @@ export class StorageWriter {
     };
     store.upsertMessage(record);
     this.keepMediaSource(mapped.id, mapped.to, msg);
+    const quote = extractQuote(msg?.message);
+    if (quote) store.upsertMessageQuote(mapped.id, mapped.to, quote);
   }
 
   private keepMediaSource(id: string, chatJid: string, msg: any): void {

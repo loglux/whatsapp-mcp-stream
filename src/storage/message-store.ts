@@ -311,6 +311,14 @@ export class MessageStore {
         message BLOB NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS message_quotes (
+        message_id TEXT PRIMARY KEY,
+        chat_jid TEXT,
+        quoted_id TEXT,
+        author TEXT,
+        text TEXT
+      );
+
       CREATE TABLE IF NOT EXISTS contacts (
         jid TEXT PRIMARY KEY,
         name TEXT,
@@ -795,6 +803,7 @@ export class MessageStore {
       `SELECT id, chat_jid, sender AS "from", recipient AS "to", timestamp, from_me, body, has_media, type
        FROM messages
        WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}
+         AND COALESCE(type, '') != 'reactionMessage'
        ORDER BY timestamp DESC
        LIMIT ? OFFSET ?`,
     );
@@ -804,7 +813,8 @@ export class MessageStore {
   countMessages(jid: string): number {
     const stmt = this.db.prepare(
       `SELECT COUNT(*) as count FROM messages
-       WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}`,
+       WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}
+         AND COALESCE(type, '') != 'reactionMessage'`,
     );
     return (stmt.get(jid) as { count: number }).count;
   }
@@ -822,12 +832,51 @@ export class MessageStore {
     const stmt = this.db.prepare(`DELETE FROM messages WHERE id = ?`);
     stmt.run(id);
     this.db.prepare(`DELETE FROM media_sources WHERE message_id = ?`).run(id);
+    this.db.prepare(`DELETE FROM message_quotes WHERE message_id = ?`).run(id);
   }
 
   deleteMessagesByChat(jid: string): void {
     const stmt = this.db.prepare(`DELETE FROM messages WHERE chat_jid = ?`);
     stmt.run(jid);
     this.db.prepare(`DELETE FROM media_sources WHERE chat_jid = ?`).run(jid);
+    this.db.prepare(`DELETE FROM message_quotes WHERE chat_jid = ?`).run(jid);
+  }
+
+  upsertMessageQuote(
+    messageId: string,
+    chatJid: string,
+    quote: { quotedId: string; author: string; text: string },
+  ): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO message_quotes
+       (message_id, chat_jid, quoted_id, author, text)
+       VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(messageId, chatJid, quote.quotedId, quote.author, quote.text);
+  }
+
+  getMessageQuote(
+    messageId: string,
+  ): { quotedId: string; author: string; text: string } | null {
+    return (
+      this.db
+        .prepare(
+          `SELECT quoted_id AS quotedId, author, text FROM message_quotes
+         WHERE message_id = ?`,
+        )
+        .get(messageId) ?? null
+    );
+  }
+
+  /** Stored reaction events of one message, oldest first. */
+  listReactionEvents(messageId: string): string[] {
+    return this.db
+      .prepare(
+        `SELECT data_json FROM message_reactions WHERE message_id = ? ORDER BY id`,
+      )
+      .all(messageId)
+      .map((row: { data_json: string }) => row.data_json);
   }
 
   /** Download descriptor of a media message, so it survives a restart. */
