@@ -82,6 +82,10 @@ export interface DownloadedMedia {
 /** How many recent messages mark_read covers when no ids are given. */
 const MARK_READ_RECENT_LIMIT = 20;
 
+type PollTally = NonNullable<ReturnType<PollArchive["getResults"]>>;
+
+type EventAnswers = NonNullable<ReturnType<EventArchive["getResponses"]>>;
+
 export class WhatsAppService {
   private latestQrCode: string | null = null;
   private isAuthenticatedFlag = false;
@@ -1297,16 +1301,30 @@ export class WhatsAppService {
     };
   }
 
+  /** One page of a chat for the admin UI; polls and events come with answers. */
   getMessagesPage(
     jid: string,
     limit: number,
     offset: number,
-  ): { messages: StoredMessage[]; total: number } {
+  ): {
+    messages: Array<StoredMessage & { poll?: PollTally; event?: EventAnswers }>;
+    total: number;
+  } {
     if (!this.storeService) return { messages: [], total: 0 };
-    return {
-      messages: this.storeService.listMessagesPage(jid, limit, offset),
-      total: this.storeService.countMessages(jid),
-    };
+    const messages = this.storeService
+      .listMessagesPage(jid, limit, offset)
+      .map((message) => {
+        if (message.type === "pollCreationMessage") {
+          const poll = this.pollArchive.getResults(jid, message.id);
+          return poll ? { ...message, poll } : message;
+        }
+        if (message.type === "eventMessage") {
+          const event = this.eventArchive.getResponses(jid, message.id);
+          return event ? { ...message, event } : message;
+        }
+        return message;
+      });
+    return { messages, total: this.storeService.countMessages(jid) };
   }
 
   getAutoDownloadStats(): {

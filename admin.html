@@ -543,6 +543,13 @@
             justify-content: flex-end;
         }
         .msg-time { font-size: 10.5px; color: var(--muted); }
+        .poll-card { min-width: 240px; }
+        .poll-question { font-weight: 600; margin-bottom: 6px; }
+        .poll-option { margin-bottom: 8px; }
+        .poll-line { display: flex; justify-content: space-between; gap: 12px; }
+        .poll-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); margin-top: 3px; }
+        .poll-bar i { display: block; height: 100%; border-radius: 2px; background: #25d366; }
+        .poll-voters { font-size: 11px; color: var(--muted); margin-top: 2px; }
         .msg-media { margin-top: 6px; font-size: 12px; }
         .msg-media-btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; width: auto; }
         .msg-media img, .msg-media video { max-width: 260px; max-height: 320px; border-radius: 8px; display: block; }
@@ -1254,6 +1261,7 @@
             contactMessage: '👤 Contact',
             reactionMessage: '😊 Reaction',
             pollCreationMessage: '📊 Poll',
+            eventMessage: '📅 Event',
         };
 
         function mediaLabel(type, hasMedia) {
@@ -1467,6 +1475,56 @@
             }
         }
 
+        function pollCard(poll) {
+            const most = Math.max(1, ...poll.options.map(o => o.count));
+            const options = poll.options.map(option => {
+                const voters = (option.voters || [])
+                    .map(v => v.name || String(v.id).split('@')[0])
+                    .join(', ');
+                return `
+                    <div class="poll-option">
+                        <div class="poll-line"><span>${escHtml(option.name)}</span><b>${Number(option.count)}</b></div>
+                        <div class="poll-bar"><i style="width:${Math.round(100 * option.count / most)}%"></i></div>
+                        ${voters ? `<div class="poll-voters">${escHtml(voters)}</div>` : ''}
+                    </div>`;
+            }).join('');
+            const notes = [
+                `Voted: ${Number(poll.distinctVoters)}`,
+                poll.maxAnswers === 1 ? 'one answer' : poll.maxAnswers ? `up to ${Number(poll.maxAnswers)} answers` : 'several answers',
+                poll.closed ? 'closed' : '',
+            ].filter(Boolean).join(' · ');
+            return `<div class="poll-card">
+                    <div class="poll-question">${escHtml(poll.question || 'Poll')}</div>
+                    ${options}
+                    <div class="poll-voters">${escHtml(notes)}</div>
+                </div>`;
+        }
+
+        function eventCard(event) {
+            const when = value => value
+                ? new Date(value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+                : '';
+            const answers = [
+                ['Going', event.responses.going],
+                ['Maybe', event.responses.maybe],
+                ['Not going', event.responses.not_going],
+            ].filter(([, people]) => people && people.length).map(([title, people]) => `
+                    <div class="poll-option">
+                        <div class="poll-line"><span>${title}</span><b>${people.reduce((n, p) => n + 1 + (p.extraGuests || 0), 0)}</b></div>
+                        <div class="poll-voters">${escHtml(people.map(p => p.name || String(p.id).split('@')[0]).join(', '))}</div>
+                    </div>`).join('');
+            const time = [when(event.start), when(event.end)].filter(Boolean).join(' – ');
+            const details = [time, event.location, event.description]
+                .filter(Boolean)
+                .map(line => `<div class="poll-voters">${escHtml(String(line))}</div>`)
+                .join('');
+            return `<div class="poll-card">
+                    <div class="poll-question">${event.canceled ? '<s>' : ''}${escHtml(event.name || 'Event')}${event.canceled ? '</s> (canceled)' : ''}</div>
+                    ${details}
+                    <div style="margin-top:8px">${answers || '<div class="poll-voters">No answers yet</div>'}</div>
+                </div>`;
+        }
+
         function renderMessages(messages, prepend = false) {
             const scroll = document.getElementById('msgScroll');
             if (!scroll) return;
@@ -1500,7 +1558,11 @@
                 const label = mediaLabel(msg.type, msg.has_media);
                 const action = msg.has_media ? MEDIA_ACTIONS[msg.type] : undefined;
                 const mediaBadge = label ? `<span class="msg-media-badge">${escHtml(label)}</span>` : '';
-                const bodyText = msg.body
+                const bodyText = msg.poll
+                    ? pollCard(msg.poll)
+                    : msg.event
+                    ? eventCard(msg.event)
+                    : msg.body
                     ? escHtml(msg.body)
                     : (label ? '' : '<em style="opacity:0.4">…</em>');
 

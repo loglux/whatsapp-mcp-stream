@@ -320,3 +320,41 @@ describe("MessageStore idempotency", () => {
     expect(store.getIdempotencyRecord("def")).not.toBeNull();
   });
 });
+
+describe("MessageStore admin chat view", () => {
+  const row = (id: string, type: string, body = "", has_media = 0) => ({
+    id,
+    chat_jid: "1@g.us",
+    from: "a",
+    to: "1@g.us",
+    timestamp: Number(id),
+    from_me: 0,
+    body,
+    has_media,
+    type,
+  });
+
+  it("leaves out protocol rows with nothing to show", () => {
+    store.upsertChat({
+      id: "1@g.us",
+      name: "Group",
+      is_group: 1,
+      unread_count: 0,
+      timestamp: 9,
+    });
+    store.upsertMessage(row("1", "pollCreationMessage", "Lunch?"));
+    store.upsertMessage(row("2", "imageMessage", "", 1));
+    // Older rows were typed by their first field and still carry text.
+    store.upsertMessage(row("3", "senderKeyDistributionMessage", "hello"));
+    store.upsertMessage(row("4", "pollUpdateMessage"));
+    store.upsertMessage(row("5", "protocolMessage"));
+
+    expect(store.listMessagesPage("1@g.us").map((m) => m.id)).toEqual([
+      "3",
+      "2",
+      "1",
+    ]);
+    expect(store.countMessages("1@g.us")).toBe(3);
+    expect(store.listChatsForAdmin()[0].last_message).toBe("hello");
+  });
+});

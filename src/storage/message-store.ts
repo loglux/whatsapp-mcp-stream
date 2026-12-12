@@ -11,6 +11,15 @@ function likeContains(text: string): string {
   return `%${text.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
+/**
+ * Rows that only carry protocol traffic (votes, edits, key distribution...):
+ * nothing to show in the admin chat view. Rows with text or media stay.
+ */
+const HAS_SOMETHING_TO_SHOW = `(body != '' OR has_media = 1 OR COALESCE(type, '') NOT IN (
+  'pollUpdateMessage', 'protocolMessage', 'senderKeyDistributionMessage',
+  'messageContextInfo', 'secretEncryptedMessage', 'encEventResponseMessage',
+  'encReactionMessage', 'reactionMessage', 'albumMessage', 'unknown'))`;
+
 export interface StoredChat {
   id: string;
   name: string;
@@ -729,11 +738,11 @@ export class MessageStore {
            c.is_group,
            c.unread_count,
            c.timestamp,
-           (SELECT body FROM messages WHERE chat_jid = c.id
+           (SELECT body FROM messages WHERE chat_jid = c.id AND ${HAS_SOMETHING_TO_SHOW}
             ORDER BY timestamp DESC LIMIT 1) AS last_message,
-           (SELECT type FROM messages WHERE chat_jid = c.id
+           (SELECT type FROM messages WHERE chat_jid = c.id AND ${HAS_SOMETHING_TO_SHOW}
             ORDER BY timestamp DESC LIMIT 1) AS last_message_type,
-           (SELECT has_media FROM messages WHERE chat_jid = c.id
+           (SELECT has_media FROM messages WHERE chat_jid = c.id AND ${HAS_SOMETHING_TO_SHOW}
             ORDER BY timestamp DESC LIMIT 1) AS last_message_has_media
          FROM chats c
          LEFT JOIN contacts ct ON ct.jid = c.id
@@ -785,7 +794,7 @@ export class MessageStore {
     const stmt = this.db.prepare(
       `SELECT id, chat_jid, sender AS "from", recipient AS "to", timestamp, from_me, body, has_media, type
        FROM messages
-       WHERE chat_jid = ?
+       WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}
        ORDER BY timestamp DESC
        LIMIT ? OFFSET ?`,
     );
@@ -794,7 +803,8 @@ export class MessageStore {
 
   countMessages(jid: string): number {
     const stmt = this.db.prepare(
-      `SELECT COUNT(*) as count FROM messages WHERE chat_jid = ?`,
+      `SELECT COUNT(*) as count FROM messages
+       WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}`,
     );
     return (stmt.get(jid) as { count: number }).count;
   }
