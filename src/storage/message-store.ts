@@ -185,6 +185,64 @@ export interface StoredPollVote {
   selections_json: string;
 }
 
+/**
+ * Every address of one chat. WhatsApp knows a person by phone number and by
+ * an internal id (LID), and messages arrive under either.
+ */
+function jidsOf(jid: string): string {
+  return `(SELECT ${jid}
+    UNION SELECT lid_jid FROM lid_mappings WHERE pn_jid = ${jid}
+    UNION SELECT pn_jid FROM lid_mappings WHERE lid_jid = ${jid} AND pn_jid IS NOT NULL)`;
+}
+
+/** A contact field taken from whichever internal id the number is linked to. */
+function linkedContact(field: "name" | "pushname"): string {
+  return `(SELECT ${field} FROM contacts
+    WHERE jid IN (SELECT lid_jid FROM lid_mappings WHERE pn_jid = m.id)
+      AND TRIM(COALESCE(${field}, '')) != '' LIMIT 1)`;
+}
+
+/** Admin chat list: one row per person, however many addresses they have. */
+const ADMIN_CHATS = `linked AS (
+    SELECT c.*, COALESCE(lm.pn_jid, c.id) AS canonical
+    FROM chats c LEFT JOIN lid_mappings lm ON lm.lid_jid = c.id
+  ),
+  merged AS (
+    SELECT
+      canonical AS id,
+      MAX(CASE WHEN TRIM(COALESCE(name, '')) != '' AND name != id THEN name END) AS name,
+      MAX(is_group) AS is_group,
+      CASE WHEN MAX(unread_count) > 0 THEN MAX(unread_count)
+           WHEN MIN(unread_count) < 0 THEN -1 ELSE 0 END AS unread_count,
+      MAX(timestamp) AS timestamp
+    FROM linked
+    GROUP BY canonical
+  ),
+  enriched AS (
+    SELECT
+      m.id,
+      CASE
+        WHEN m.id = 'status@broadcast' THEN 'Status Updates'
+        WHEN m.name IS NOT NULL THEN m.name
+        WHEN TRIM(COALESCE(gm.subject, '')) != '' THEN gm.subject
+        WHEN TRIM(COALESCE(ct.name, '')) != '' THEN ct.name
+        WHEN TRIM(COALESCE(ct.pushname, '')) != '' THEN ct.pushname
+        ELSE COALESCE(
+          ${linkedContact("name")},
+          ${linkedContact("pushname")},
+          NULLIF(TRIM(ct.number), ''),
+          CASE WHEN m.id LIKE '%@s.whatsapp.net'
+            THEN SUBSTR(m.id, 1, INSTR(m.id, '@') - 1) ELSE m.id END
+        )
+      END AS display_name,
+      m.is_group,
+      m.unread_count,
+      m.timestamp
+    FROM merged m
+    LEFT JOIN contacts ct ON ct.jid = m.id
+    LEFT JOIN group_metadata gm ON gm.jid = m.id
+  )`;
+
 export class MessageStore {
   private db: any;
 
@@ -717,50 +775,27 @@ export class MessageStore {
     const stmt = this.db.prepare(
       `SELECT id, chat_jid, sender AS "from", recipient AS "to", timestamp, from_me, body, has_media, type
        FROM messages
-       WHERE chat_jid = ?
+       WHERE chat_jid IN ${jidsOf("@jid")}
        ORDER BY timestamp ASC`,
     );
-    return stmt.all(jid);
+    return stmt.all({ jid });
   }
 
   listChatsForAdmin(limit = 50, offset = 0, search = ""): AdminChat[] {
     const like = search ? likeContains(search) : "";
     const stmt = this.db.prepare(
-      `WITH enriched AS (
-         SELECT
-           c.id,
-           CASE
-             WHEN c.id = 'status@broadcast' THEN 'Status Updates'
-             WHEN TRIM(COALESCE(c.name, '')) != '' AND c.name != c.id THEN c.name
-             WHEN TRIM(COALESCE(gm.subject, '')) != '' THEN gm.subject
-             WHEN TRIM(COALESCE(ct_pn.name, '')) != '' THEN ct_pn.name
-             WHEN TRIM(COALESCE(ct_pn.pushname, '')) != '' THEN ct_pn.pushname
-             WHEN lm.pn_number IS NOT NULL THEN lm.pn_number
-             WHEN TRIM(COALESCE(ct.name, '')) != '' THEN ct.name
-             WHEN TRIM(COALESCE(ct.pushname, '')) != '' THEN ct.pushname
-             WHEN TRIM(COALESCE(ct.number, '')) != '' THEN ct.number
-             WHEN c.id LIKE '%@s.whatsapp.net' THEN
-             SUBSTR(c.id, 1, INSTR(c.id, '@') - 1)
-           ELSE c.id
-           END AS display_name,
-           c.is_group,
-           c.unread_count,
-           c.timestamp,
-           (SELECT body FROM messages WHERE chat_jid = c.id AND ${HAS_SOMETHING_TO_SHOW}
-            ORDER BY timestamp DESC LIMIT 1) AS last_message,
-           (SELECT type FROM messages WHERE chat_jid = c.id AND ${HAS_SOMETHING_TO_SHOW}
-            ORDER BY timestamp DESC LIMIT 1) AS last_message_type,
-           (SELECT has_media FROM messages WHERE chat_jid = c.id AND ${HAS_SOMETHING_TO_SHOW}
-            ORDER BY timestamp DESC LIMIT 1) AS last_message_has_media
-         FROM chats c
-         LEFT JOIN contacts ct ON ct.jid = c.id
-         LEFT JOIN group_metadata gm ON gm.jid = c.id
-         LEFT JOIN lid_mappings lm ON lm.lid_jid = c.id
-         LEFT JOIN contacts ct_pn ON ct_pn.jid = lm.pn_jid
-       )
-       SELECT * FROM enriched
-       WHERE (? = '' OR display_name LIKE ? ESCAPE '\\')
-       ORDER BY timestamp DESC
+      `WITH ${ADMIN_CHATS}
+       SELECT
+         e.*,
+         (SELECT body FROM messages WHERE chat_jid IN ${jidsOf("e.id")} AND ${HAS_SOMETHING_TO_SHOW}
+          ORDER BY timestamp DESC LIMIT 1) AS last_message,
+         (SELECT type FROM messages WHERE chat_jid IN ${jidsOf("e.id")} AND ${HAS_SOMETHING_TO_SHOW}
+          ORDER BY timestamp DESC LIMIT 1) AS last_message_type,
+         (SELECT has_media FROM messages WHERE chat_jid IN ${jidsOf("e.id")} AND ${HAS_SOMETHING_TO_SHOW}
+          ORDER BY timestamp DESC LIMIT 1) AS last_message_has_media
+       FROM enriched e
+       WHERE (? = '' OR e.display_name LIKE ? ESCAPE '\\')
+       ORDER BY e.timestamp DESC
        LIMIT ? OFFSET ?`,
     );
     return stmt.all(like, like, limit, offset) as AdminChat[];
@@ -769,29 +804,7 @@ export class MessageStore {
   countChatsForAdmin(search = ""): number {
     const like = search ? likeContains(search) : "";
     const stmt = this.db.prepare(
-      `WITH enriched AS (
-         SELECT
-           c.id,
-           CASE
-             WHEN c.id = 'status@broadcast' THEN 'Status Updates'
-             WHEN TRIM(COALESCE(c.name, '')) != '' AND c.name != c.id THEN c.name
-             WHEN TRIM(COALESCE(gm.subject, '')) != '' THEN gm.subject
-             WHEN TRIM(COALESCE(ct_pn.name, '')) != '' THEN ct_pn.name
-             WHEN TRIM(COALESCE(ct_pn.pushname, '')) != '' THEN ct_pn.pushname
-             WHEN lm.pn_number IS NOT NULL THEN lm.pn_number
-             WHEN TRIM(COALESCE(ct.name, '')) != '' THEN ct.name
-             WHEN TRIM(COALESCE(ct.pushname, '')) != '' THEN ct.pushname
-             WHEN TRIM(COALESCE(ct.number, '')) != '' THEN ct.number
-             WHEN c.id LIKE '%@s.whatsapp.net' THEN
-               SUBSTR(c.id, 1, INSTR(c.id, '@') - 1)
-             ELSE c.id
-           END AS display_name
-         FROM chats c
-         LEFT JOIN contacts ct ON ct.jid = c.id
-         LEFT JOIN group_metadata gm ON gm.jid = c.id
-         LEFT JOIN lid_mappings lm ON lm.lid_jid = c.id
-         LEFT JOIN contacts ct_pn ON ct_pn.jid = lm.pn_jid
-       )
+      `WITH ${ADMIN_CHATS}
        SELECT COUNT(*) as count FROM enriched
        WHERE (? = '' OR display_name LIKE ? ESCAPE '\\')`,
     );
@@ -802,21 +815,21 @@ export class MessageStore {
     const stmt = this.db.prepare(
       `SELECT id, chat_jid, sender AS "from", recipient AS "to", timestamp, from_me, body, has_media, type
        FROM messages
-       WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}
+       WHERE chat_jid IN ${jidsOf("@jid")} AND ${HAS_SOMETHING_TO_SHOW}
          AND COALESCE(type, '') != 'reactionMessage'
        ORDER BY timestamp DESC
-       LIMIT ? OFFSET ?`,
+       LIMIT @limit OFFSET @offset`,
     );
-    return stmt.all(jid, limit, offset);
+    return stmt.all({ jid, limit, offset });
   }
 
   countMessages(jid: string): number {
     const stmt = this.db.prepare(
       `SELECT COUNT(*) as count FROM messages
-       WHERE chat_jid = ? AND ${HAS_SOMETHING_TO_SHOW}
+       WHERE chat_jid IN ${jidsOf("@jid")} AND ${HAS_SOMETHING_TO_SHOW}
          AND COALESCE(type, '') != 'reactionMessage'`,
     );
-    return (stmt.get(jid) as { count: number }).count;
+    return (stmt.get({ jid }) as { count: number }).count;
   }
 
   getMessageById(id: string): StoredMessage | null {
@@ -1114,9 +1127,9 @@ export class MessageStore {
 
   listMediaByChat(jid: string): StoredMedia[] {
     const stmt = this.db.prepare(
-      `SELECT message_id, chat_jid, file_path, filename, mimetype, size FROM media WHERE chat_jid = ?`,
+      `SELECT message_id, chat_jid, file_path, filename, mimetype, size FROM media WHERE chat_jid IN ${jidsOf("@jid")}`,
     );
-    return stmt.all(jid);
+    return stmt.all({ jid });
   }
 
   stats(): {

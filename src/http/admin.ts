@@ -13,6 +13,7 @@ import {
   resolveConfigFilePath,
   writeConfigFile,
 } from "../utils/media-paths.js";
+import { APP_VERSION } from "../core/version.js";
 
 const require = createRequire(import.meta.url);
 const archiver = require("archiver");
@@ -295,6 +296,7 @@ export function registerAdminRoutes(
       const recovery = whatsapp.getRecoveryStats();
       const messageIndex = whatsapp.getMessageIndexStats();
       res.json({
+        version: APP_VERSION,
         authenticated: isAuthenticated,
         ready: isReady,
         qrAvailable: hasQr,

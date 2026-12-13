@@ -358,3 +358,81 @@ describe("MessageStore admin chat view", () => {
     expect(store.listChatsForAdmin()[0].last_message).toBe("hello");
   });
 });
+
+describe("MessageStore admin view of one person under two addresses", () => {
+  const PN = "447000000001@s.whatsapp.net";
+  const LID = "111222333@lid";
+  let store: MessageStore;
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "linked-"));
+    store = new MessageStore(path.join(dir, "store.sqlite"));
+    const chat = (id: string, timestamp: number, unread_count: number) =>
+      store.upsertChat({
+        id,
+        name: id,
+        is_group: 0,
+        unread_count,
+        timestamp,
+      });
+    const message = (id: string, chat_jid: string, timestamp: number) =>
+      store.upsertMessage({
+        id,
+        chat_jid,
+        from: chat_jid,
+        to: chat_jid,
+        timestamp,
+        from_me: 0,
+        body: id,
+        has_media: 0,
+        type: "conversation",
+      });
+    chat(PN, 10, 0);
+    chat(LID, 20, 3);
+    message("older", PN, 10);
+    message("newer", LID, 20);
+    store.upsertLidMapping({
+      lid_jid: LID,
+      pn_jid: PN,
+      pn_number: "447000000001",
+      updated_at: 1,
+    });
+  });
+
+  afterEach(() => {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("lists them once, with the latest message of either", () => {
+    expect(store.listChatsForAdmin()).toEqual([
+      expect.objectContaining({
+        id: PN,
+        display_name: "447000000001",
+        unread_count: 3,
+        timestamp: 20,
+        last_message: "newer",
+      }),
+    ]);
+    expect(store.countChatsForAdmin()).toBe(1);
+    expect(store.countChatsForAdmin("4470")).toBe(1);
+  });
+
+  it("pages and exports the whole conversation from either address", () => {
+    for (const jid of [PN, LID]) {
+      expect(store.listMessagesPage(jid).map((m) => m.id)).toEqual([
+        "newer",
+        "older",
+      ]);
+      expect(store.listMessagesPage(jid, 1, 1).map((m) => m.id)).toEqual([
+        "older",
+      ]);
+      expect(store.countMessages(jid)).toBe(2);
+      expect(store.listMessagesAll(jid).map((m) => m.id)).toEqual([
+        "older",
+        "newer",
+      ]);
+    }
+  });
+});
