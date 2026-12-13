@@ -73,6 +73,7 @@ const ACTIONS = [
   "loadMoreChats",
   "loadOlderMessages",
   "exportCurrentChat",
+  "showConnect",
   "downloadConnect",
   "copyConnect",
 ];
