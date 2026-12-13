@@ -26,6 +26,7 @@ import { registerAuthTools } from "./tools/auth.js";
 import { registerNotificationTools } from "./tools/notifications.js";
 import { registerAdminRoutes } from "./http/admin.js";
 import { originGuard } from "./http/origin-guard.js";
+import { APP_VERSION } from "./core/version.js";
 import { registerEventRoutes } from "./http/events.js";
 import { SERVER_INSTRUCTIONS } from "./core/server-instructions.js";
 import { registerDocResources } from "./resources/docs.js";
@@ -33,7 +34,7 @@ import { registerPrompts } from "./resources/prompts.js";
 
 const SERVER_INFO: Implementation = {
   name: "whatsapp-mcp-stream",
-  version: "1.0.0", // Consider reading from package.json
+  version: APP_VERSION,
 };
 
 type ExecutionMetadata = {

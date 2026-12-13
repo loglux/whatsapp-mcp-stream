@@ -558,6 +558,7 @@
         .poll-voters { font-size: 11px; color: var(--muted); margin-top: 2px; }
         .msg-media { margin-top: 6px; font-size: 12px; }
         .msg-media-btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; width: auto; }
+        .app-version { font-size: 13px; font-weight: 400; opacity: 0.6; }
         .msg-media img, .msg-media video { max-width: 260px; max-height: 320px; border-radius: 8px; display: block; }
         .msg-media audio { width: 240px; max-width: 100%; }
         .msg-media-badge {
@@ -589,7 +590,7 @@
     <div class="container">
         <div class="header">
             <div class="header-left">
-                <h1>WhatsApp MCP Stream</h1>
+                <h1>WhatsApp MCP Stream <span id="appVersion" class="app-version"></span></h1>
                 <div class="subtitle">Admin console for sessions, media, and exports</div>
             </div>
             <div id="statusContainer" class="status not-authenticated">
@@ -896,6 +897,7 @@
                 const data = await apiRequest('/api/status');
                 updateStatus(data.authenticated, data.ready);
                 if (data.ownJid) chatState.ownJid = data.ownJid;
+                if (data.version) document.getElementById('appVersion').textContent = `v${data.version}`;
                 logMessage(
                     `Status: ${data.authenticated ? 'Authenticated' : 'Not authenticated'}${data.ready ? ' (ready)' : ''}`,
                     'success'
