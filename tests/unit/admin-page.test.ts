@@ -41,6 +41,13 @@ const CONTROLS = [
   "notifyAutoReplyResults",
   "notifyStatus",
   "notifyFeed",
+  // connecting a client
+  "connectServer",
+  "connectVariant",
+  "connectBridge",
+  "connectConfig",
+  "connectRules",
+  "connectCommand",
   // chats, export, status, log
   "chatSearch",
   "chatListScroll",
@@ -66,6 +73,8 @@ const ACTIONS = [
   "loadMoreChats",
   "loadOlderMessages",
   "exportCurrentChat",
+  "downloadConnect",
+  "copyConnect",
 ];
 
 const ENDPOINTS = [
@@ -110,5 +119,32 @@ describe("admin page", () => {
     // The width of a poll bar is data, not styling.
     const inline = page.match(/style="[^"]*"/g) ?? [];
     expect(inline.filter((s) => !s.startsWith('style="width:${'))).toEqual([]);
+  });
+});
+
+describe("the client files the admin page offers", () => {
+  const example = (name: string) =>
+    fs.readFileSync(
+      new URL(`../../examples/claude-code-channel/${name}`, import.meta.url),
+      "utf8",
+    );
+  const source = page.slice(
+    page.indexOf("function clientConfig("),
+    page.indexOf("const ASSISTANT_RULES"),
+  );
+  const clientConfig = new Function(`${source}; return clientConfig;`)();
+
+  it.each([
+    ["node", ".mcp.json.example"],
+    ["docker", ".mcp.docker.json.example"],
+  ])("match the %s example", (variant, file) => {
+    expect(clientConfig(variant, "http://YOUR-SERVER:3003/", "")).toEqual(
+      JSON.parse(example(file)),
+    );
+  });
+
+  it("carry the example rules unchanged", () => {
+    const literal = page.match(/const ASSISTANT_RULES = (".*");\n/)![1];
+    expect(JSON.parse(literal)).toBe(example("CLAUDE.md.example"));
   });
 });
