@@ -6,17 +6,64 @@
     <title>WhatsApp MCP Stream - Admin</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2325D366'/%3E%3Cpath d='M19 45l2-7a16 16 0 1110 6l-7 1z' fill='white' opacity='0.9'/%3E%3Ccircle cx='27' cy='27' r='3' fill='%2325D366'/%3E%3Ccircle cx='37' cy='27' r='3' fill='%2325D366'/%3E%3Cpath d='M25 37c3 3 11 3 14 0' stroke='%2325D366' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
     <style>
+        /* The only place colours and the shared gradient are written down. */
         :root {
-            --bg: #0f1518;
-            --bg-soft: #161d21;
-            --panel: #0f1518;
-            --panel-border: rgba(255, 255, 255, 0.08);
-            --text: #f5f7f8;
-            --muted: #9fb0ba;
+            --shade-a30: rgba(0, 0, 0, 0.3);
             --accent: #25d366;
+            --accent-a10: rgba(37, 211, 102, 0.1);
+            --accent-a15: rgba(37, 211, 102, 0.15);
+            --accent-a18: rgba(37, 211, 102, 0.18);
+            --accent-a22: rgba(37, 211, 102, 0.22);
+            --accent-a28: rgba(37, 211, 102, 0.28);
+            --accent-a30: rgba(37, 211, 102, 0.3);
+            --accent-a40: rgba(37, 211, 102, 0.4);
             --accent-2: #5ee3ff;
+            --accent-2-a15: rgba(94, 227, 255, 0.15);
+            --accent-deep: #17b3a3;
+            --author: #4fc3b0;
+            --bad-text: #ffd1d1;
+            --bg: #0f1518;
+            --bg-a00: rgba(15, 21, 24, 0);
+            --glow-blue: #163144;
+            --glow-green: #1c3c2f;
+            --group: #4a6fa5;
+            --label: #cfe1ea;
+            --log-error: #ff8b8b;
+            --log-info: #7ed6ff;
+            --log-success: #84f6b0;
+            --log-text: #d8e1e7;
+            --log-time: #7f94a0;
+            --muted: #9fb0ba;
+            --off-bg: #3b4a50;
+            --off-text: #93a1a7;
+            --ok-text: #b3f3c6;
+            --option-text: #222;
+            --shade-a15: rgba(0, 0, 0, 0.15);
+            --shade-a20: rgba(0, 0, 0, 0.2);
+            --shade-a25: rgba(0, 0, 0, 0.25);
+            --shade-a35: rgba(0, 0, 0, 0.35);
+            --tab-text: #d2dde3;
+            --text: #f5f7f8;
             --warning: #ff6b6b;
-            --shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+            --warning-a15: rgba(255, 107, 107, 0.15);
+            --warning-a25: rgba(255, 107, 107, 0.25);
+            --warning-a35: rgba(255, 107, 107, 0.35);
+            --warning-deep: #d6455d;
+            --white: #ffffff;
+            --white-a02: rgba(255, 255, 255, 0.02);
+            --white-a04: rgba(255, 255, 255, 0.04);
+            --white-a05: rgba(255, 255, 255, 0.05);
+            --white-a06: rgba(255, 255, 255, 0.06);
+            --white-a08: rgba(255, 255, 255, 0.08);
+            --white-a10: rgba(255, 255, 255, 0.1);
+            --white-a12: rgba(255, 255, 255, 0.12);
+            --white-a15: rgba(255, 255, 255, 0.15);
+            --white-a18: rgba(255, 255, 255, 0.18);
+            --white-a20: rgba(255, 255, 255, 0.2);
+            --white-a25: rgba(255, 255, 255, 0.25);
+            --white-a70: rgba(255, 255, 255, 0.7);
+            --gradient: linear-gradient(135deg, var(--accent), var(--accent-deep));
+            --shadow: 0 12px 40px var(--shade-a30);
         }
         * {
             box-sizing: border-box;
@@ -25,18 +72,18 @@
             font-family: "Space Grotesk", "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
             margin: 0;
             padding: 32px 18px 60px;
-            background: radial-gradient(1200px 900px at 20% -10%, #1c3c2f 0%, rgba(15, 21, 24, 0) 50%),
-                        radial-gradient(900px 600px at 90% 10%, #163144 0%, rgba(15, 21, 24, 0) 50%),
+            background: radial-gradient(1200px 900px at 20% -10%, var(--glow-green) 0%, var(--bg-a00) 50%),
+                        radial-gradient(900px 600px at 90% 10%, var(--glow-blue) 0%, var(--bg-a00) 50%),
                         var(--bg);
             color: var(--text);
         }
         .container {
             max-width: 980px;
             margin: 0 auto;
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.02) 100%);
+            background: linear-gradient(180deg, var(--white-a04) 0%, var(--white-a02) 100%);
             border-radius: 18px;
             padding: 28px;
-            border: 1px solid var(--panel-border);
+            border: 1px solid var(--white-a08);
             box-shadow: var(--shadow);
             backdrop-filter: blur(6px);
         }
@@ -70,25 +117,25 @@
             font-weight: 600;
             font-size: 13px;
             border: 1px solid transparent;
-            background: rgba(255, 255, 255, 0.06);
+            background: var(--white-a06);
         }
         .status.authenticated {
-            background: rgba(37, 211, 102, 0.15);
-            color: #b3f3c6;
-            border-color: rgba(37, 211, 102, 0.3);
+            background: var(--accent-a15);
+            color: var(--ok-text);
+            border-color: var(--accent-a30);
         }
         .status.not-authenticated {
-            background: rgba(255, 107, 107, 0.15);
-            color: #ffd1d1;
-            border-color: rgba(255, 107, 107, 0.35);
+            background: var(--warning-a15);
+            color: var(--bad-text);
+            border-color: var(--warning-a35);
         }
         .qr-container {
             text-align: center;
             margin: 30px 0;
             padding: 18px;
             border-radius: 14px;
-            border: 1px dashed rgba(255, 255, 255, 0.15);
-            background: rgba(0, 0, 0, 0.15);
+            border: 1px dashed var(--white-a15);
+            background: var(--shade-a15);
         }
         .qr-container h3 {
             margin: 0 0 8px;
@@ -101,14 +148,14 @@
         }
         #qrImage {
             max-width: 300px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            border: 1px solid var(--white-a20);
             border-radius: 12px;
             padding: 10px;
-            background: #ffffff;
+            background: var(--white);
         }
         button {
-            background: linear-gradient(135deg, #25d366, #17b3a3);
-            color: white;
+            background: var(--gradient);
+            color: var(--white);
             border: none;
             padding: 11px 18px;
             border-radius: 10px;
@@ -116,29 +163,26 @@
             font-weight: 600;
             cursor: pointer;
             transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
-            box-shadow: 0 8px 16px rgba(37, 211, 102, 0.22);
+            box-shadow: 0 8px 16px var(--accent-a22);
         }
         button:hover {
             transform: translateY(-1px);
         }
         button:disabled {
-            background: #3b4a50;
-            color: #93a1a7;
+            background: var(--off-bg);
+            color: var(--off-text);
             box-shadow: none;
             cursor: not-allowed;
         }
         button.logout {
-            background: linear-gradient(135deg, #ff6b6b, #d6455d);
-            box-shadow: 0 8px 16px rgba(255, 107, 107, 0.25);
-        }
-        button.logout:hover {
-            transform: translateY(-1px);
+            background: linear-gradient(135deg, var(--warning), var(--warning-deep));
+            box-shadow: 0 8px 16px var(--warning-a25);
         }
         .loading {
             display: inline-block;
             width: 20px;
             height: 20px;
-            border: 3px solid rgba(255, 255, 255, 0.2);
+            border: 3px solid var(--white-a20);
             border-top: 3px solid var(--accent);
             border-radius: 50%;
             animation: spin 1s linear infinite;
@@ -150,8 +194,8 @@
             100% { transform: rotate(360deg); }
         }
         .log {
-            background: rgba(0, 0, 0, 0.35);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--shade-a35);
+            border: 1px solid var(--white-a08);
             border-radius: 12px;
             padding: 16px;
             margin-top: 18px;
@@ -159,27 +203,27 @@
             overflow-y: auto;
             font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
             font-size: 13px;
-            color: #d8e1e7;
+            color: var(--log-text);
         }
         .log-entry {
             padding: 5px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid var(--white-a08);
         }
         .log-entry:last-child {
             border-bottom: none;
         }
         .timestamp {
-            color: #7f94a0;
+            color: var(--log-time);
             margin-right: 10px;
         }
         .info {
-            color: #7ed6ff;
+            color: var(--log-info);
         }
         .success {
-            color: #84f6b0;
+            color: var(--log-success);
         }
         .error {
-            color: #ff8b8b;
+            color: var(--log-error);
         }
         .hidden {
             display: none;
@@ -187,24 +231,24 @@
         .settings {
             margin-top: 16px;
             padding: 18px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--white-a10);
             border-radius: 14px;
-            background: rgba(0, 0, 0, 0.25);
+            background: var(--shade-a25);
         }
         .settings label {
             display: block;
             margin-bottom: 6px;
             font-weight: 600;
-            color: #cfe1ea;
+            color: var(--label);
         }
         .settings input[type="text"],
         .settings input[type="password"] {
             width: 100%;
             padding: 10px 12px;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid var(--white-a12);
             border-radius: 10px;
             font-size: 14px;
-            background: rgba(255, 255, 255, 0.05);
+            background: var(--white-a05);
             color: var(--text);
         }
         .settings .row {
@@ -226,17 +270,17 @@
             flex-wrap: wrap;
         }
         .tab-btn {
-            background: rgba(255, 255, 255, 0.06);
-            color: #d2dde3;
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: var(--white-a06);
+            color: var(--tab-text);
+            border: 1px solid var(--white-a12);
             padding: 8px 16px;
             border-radius: 999px;
             font-size: 14px;
             font-weight: 600;
         }
         .tab-btn.active {
-            background: linear-gradient(135deg, #25d366, #17b3a3);
-            color: #fff;
+            background: var(--gradient);
+            color: var(--white);
             border-color: transparent;
         }
         .tab-panel {
@@ -251,8 +295,8 @@
             gap: 10px;
             padding: 14px;
             border-radius: 14px;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--shade-a25);
+            border: 1px solid var(--white-a08);
         }
         .panel-title {
             margin: 0 0 8px;
@@ -269,19 +313,8 @@
         }
         .hint {
             font-size: 12px;
-            color: rgba(255, 255, 255, 0.7);
+            color: var(--white-a70);
             margin-top: 6px;
-        }
-        @media (max-width: 720px) {
-            .controls {
-                flex-direction: column;
-            }
-            button {
-                width: 100%;
-            }
-            .settings-grid {
-                grid-template-columns: 1fr;
-            }
         }
 
         /* Notifications */
@@ -289,16 +322,16 @@
             width: 100%;
             padding: 10px 12px;
             border-radius: 10px;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid var(--white-a25);
+            background: var(--white-a12);
             color: inherit;
         }
-        select option { color: #222; }
+        select option { color: var(--option-text); }
         .chip-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 8px; }
         .chip {
             display: inline-flex; align-items: center; gap: 6px;
             padding: 4px 10px; border-radius: 999px;
-            background: rgba(255, 255, 255, 0.18); font-size: 13px;
+            background: var(--white-a18); font-size: 13px;
         }
         .chip button {
             width: auto; padding: 0 4px; margin: 0; background: none;
@@ -313,34 +346,34 @@
         }
         .notify-item {
             padding: 6px 10px; border-radius: 8px;
-            background: rgba(255, 255, 255, 0.10);
+            background: var(--white-a10);
         }
 
         /* Chat viewer */
         .chat-layout {
             display: flex;
             border-radius: 14px;
-            border: 1px solid rgba(255,255,255,0.1);
+            border: 1px solid var(--white-a10);
             overflow: hidden;
             height: 620px;
-            background: rgba(0,0,0,0.2);
+            background: var(--shade-a20);
         }
         .chat-list-panel {
             width: 300px;
             min-width: 260px;
-            border-right: 1px solid rgba(255,255,255,0.08);
+            border-right: 1px solid var(--white-a08);
             display: flex;
             flex-direction: column;
         }
         .chat-search-wrap {
             padding: 12px;
-            border-bottom: 1px solid rgba(255,255,255,0.08);
+            border-bottom: 1px solid var(--white-a08);
             flex-shrink: 0;
         }
         .chat-search-wrap input {
             width: 100%;
-            background: rgba(255,255,255,0.06);
-            border: 1px solid rgba(255,255,255,0.12);
+            background: var(--white-a06);
+            border: 1px solid var(--white-a12);
             border-radius: 10px;
             padding: 8px 12px;
             color: var(--text);
@@ -349,43 +382,40 @@
         }
         .chat-search-wrap input:focus {
             outline: none;
-            border-color: rgba(37,211,102,0.4);
+            border-color: var(--accent-a40);
         }
         .chat-list-scroll {
             flex: 1;
             overflow-y: auto;
         }
-        .chat-list-scroll::-webkit-scrollbar { width: 4px; }
-        .chat-list-scroll::-webkit-scrollbar-track { background: transparent; }
-        .chat-list-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
         .chat-item {
             display: flex;
             align-items: center;
             gap: 10px;
             padding: 11px 14px;
             cursor: pointer;
-            border-bottom: 1px solid rgba(255,255,255,0.04);
+            border-bottom: 1px solid var(--white-a04);
             transition: background 0.15s;
         }
-        .chat-item:hover { background: rgba(255,255,255,0.04); }
-        .chat-item.active { background: rgba(37,211,102,0.1); }
+        .chat-item:hover { background: var(--white-a04); }
+        .chat-item.active { background: var(--accent-a10); }
         .chat-avatar {
             width: 40px;
             height: 40px;
             border-radius: 50%;
-            background: linear-gradient(135deg, #17b3a3, #25d366);
+            background: linear-gradient(135deg, var(--accent-deep), var(--accent));
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: 700;
             font-size: 15px;
-            color: white;
+            color: var(--white);
             flex-shrink: 0;
             overflow: hidden;
             position: relative;
         }
         .chat-avatar.is-group {
-            background: linear-gradient(135deg, #4a6fa5, #5ee3ff);
+            background: linear-gradient(135deg, var(--group), var(--accent-2));
             font-size: 18px;
         }
         .chat-avatar img {
@@ -416,7 +446,7 @@
         .chat-time { font-size: 11px; color: var(--muted); }
         .chat-unread {
             background: var(--accent);
-            color: white;
+            color: var(--white);
             border-radius: 999px;
             font-size: 10px;
             font-weight: 700;
@@ -433,17 +463,19 @@
         .chat-load-more-wrap {
             padding: 10px;
             text-align: center;
-            border-top: 1px solid rgba(255,255,255,0.06);
+            border-top: 1px solid var(--white-a06);
             flex-shrink: 0;
         }
-        .chat-load-more-wrap button {
-            background: rgba(255,255,255,0.06);
-            border: 1px solid rgba(255,255,255,0.12);
+        .chat-load-more-wrap button,
+        .msg-load-older button,
+        .btn-export-chat {
+            background: var(--white-a06);
+            border: 1px solid var(--white-a12);
             color: var(--muted);
             font-size: 12px;
-            padding: 6px 14px;
             box-shadow: none;
         }
+        .chat-load-more-wrap button { padding: 6px 14px; }
 
         /* Message area */
         .msg-area {
@@ -454,7 +486,7 @@
         }
         .msg-header {
             padding: 11px 16px;
-            border-bottom: 1px solid rgba(255,255,255,0.08);
+            border-bottom: 1px solid var(--white-a08);
             display: flex;
             align-items: center;
             gap: 10px;
@@ -464,16 +496,8 @@
         .msg-header-name { font-weight: 600; font-size: 15px; }
         .msg-header-jid { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .msg-header-actions { flex-shrink: 0; }
-        .btn-export-chat {
-            background: rgba(255,255,255,0.06);
-            border: 1px solid rgba(255,255,255,0.12);
-            color: var(--muted);
-            font-size: 12px;
-            padding: 5px 12px;
-            box-shadow: none;
-            border-radius: 8px;
-        }
-        .btn-export-chat:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+        .btn-export-chat { padding: 5px 12px; border-radius: 8px; }
+        .btn-export-chat:hover { color: var(--text); border-color: var(--white-a20); }
         .msg-scroll {
             flex: 1;
             overflow-y: auto;
@@ -482,22 +506,18 @@
             flex-direction: column;
             gap: 5px;
         }
+        .chat-list-scroll::-webkit-scrollbar,
         .msg-scroll::-webkit-scrollbar { width: 4px; }
+        .chat-list-scroll::-webkit-scrollbar-track,
         .msg-scroll::-webkit-scrollbar-track { background: transparent; }
-        .msg-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
+        .chat-list-scroll::-webkit-scrollbar-thumb,
+        .msg-scroll::-webkit-scrollbar-thumb { background: var(--white-a12); border-radius: 4px; }
         .msg-load-older {
             text-align: center;
             padding: 8px 0 4px;
             flex-shrink: 0;
         }
-        .msg-load-older button {
-            background: rgba(255,255,255,0.06);
-            border: 1px solid rgba(255,255,255,0.1);
-            color: var(--muted);
-            font-size: 12px;
-            padding: 5px 14px;
-            box-shadow: none;
-        }
+        .msg-load-older button { border-color: var(--white-a10); padding: 5px 14px; }
         .msg-empty {
             text-align: center;
             color: var(--muted);
@@ -526,13 +546,13 @@
             word-break: break-word;
         }
         .msg-wrap.from-me .msg-bubble {
-            background: rgba(37,211,102,0.18);
-            border: 1px solid rgba(37,211,102,0.28);
+            background: var(--accent-a18);
+            border: 1px solid var(--accent-a28);
             border-bottom-right-radius: 3px;
         }
         .msg-wrap:not(.from-me) .msg-bubble {
-            background: rgba(255,255,255,0.06);
-            border: 1px solid rgba(255,255,255,0.1);
+            background: var(--white-a06);
+            border: 1px solid var(--white-a10);
             border-bottom-left-radius: 3px;
         }
         .msg-meta {
@@ -543,18 +563,18 @@
             justify-content: flex-end;
         }
         .msg-time { font-size: 10.5px; color: var(--muted); }
-        .msg-author { font-size: 12px; font-weight: 600; color: #4fc3b0; margin-bottom: 2px; }
-        .msg-quote { border-left: 3px solid #25d366; background: rgba(255,255,255,0.05); border-radius: 4px; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; }
-        .msg-quote b { display: block; color: #25d366; }
+        .msg-author { font-size: 12px; font-weight: 600; color: var(--author); margin-bottom: 2px; }
+        .msg-quote { border-left: 3px solid var(--accent); background: var(--white-a05); border-radius: 4px; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; }
+        .msg-quote b { display: block; color: var(--accent); }
         .msg-quote span { color: var(--muted); }
         .msg-reactions { display: flex; gap: 4px; margin-top: 4px; }
-        .msg-reactions span { background: rgba(255,255,255,0.08); border-radius: 10px; padding: 1px 7px; font-size: 13px; cursor: default; }
+        .msg-reactions span { background: var(--white-a08); border-radius: 10px; padding: 1px 7px; font-size: 13px; cursor: default; }
         .poll-card { min-width: 240px; }
         .poll-question { font-weight: 600; margin-bottom: 6px; }
         .poll-option { margin-bottom: 8px; }
         .poll-line { display: flex; justify-content: space-between; gap: 12px; }
-        .poll-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); margin-top: 3px; }
-        .poll-bar i { display: block; height: 100%; border-radius: 2px; background: #25d366; }
+        .poll-bar { height: 4px; border-radius: 2px; background: var(--white-a10); margin-top: 3px; }
+        .poll-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
         .poll-voters { font-size: 11px; color: var(--muted); margin-top: 2px; }
         .msg-media { margin-top: 6px; font-size: 12px; }
         .msg-media-btn { padding: 5px 12px; font-size: 12px; border-radius: 8px; width: auto; }
@@ -563,7 +583,7 @@
         .msg-media audio { width: 240px; max-width: 100%; }
         .msg-media-badge {
             font-size: 10px;
-            background: rgba(94,227,255,0.15);
+            background: var(--accent-2-a15);
             color: var(--accent-2);
             border-radius: 5px;
             padding: 1px 5px;
@@ -575,13 +595,33 @@
         .msg-date-sep span {
             font-size: 11px;
             color: var(--muted);
-            background: rgba(255,255,255,0.05);
+            background: var(--white-a05);
             border-radius: 999px;
             padding: 2px 10px;
         }
+
+        /* Former inline styles */
+        .settings label.check { display: flex; align-items: center; gap: 8px; }
+        .settings .row.stretch { margin-top: 16px; }
+        .field.spaced { margin-top: 16px; }
+        .field.spaced-more { margin-top: 20px; }
+        .hint.lead { margin-bottom: 12px; }
+        .hint.tight { margin-bottom: 6px; }
+        .poll-answers { margin-top: 8px; }
+        .msg-blank { opacity: 0.4; }
+
         @media (max-width: 720px) {
+            .controls {
+                flex-direction: column;
+            }
+            button {
+                width: 100%;
+            }
+            .settings-grid {
+                grid-template-columns: 1fr;
+            }
             .chat-layout { flex-direction: column; height: auto; }
-            .chat-list-panel { width: 100%; min-width: unset; border-right: none; border-bottom: 1px solid rgba(255,255,255,0.08); max-height: 260px; }
+            .chat-list-panel { width: 100%; min-width: unset; border-right: none; border-bottom: 1px solid var(--white-a08); max-height: 260px; }
             .msg-area { min-height: 360px; }
         }
     </style>
@@ -642,7 +682,7 @@
                 <div class="settings-grid">
                     <div class="field">
                         <label for="mediaBaseUrl">Media Public Base URL</label>
-                        <input id="mediaBaseUrl" type="text" placeholder="http://192.168.10.32:3003">
+                        <input id="mediaBaseUrl" type="text" placeholder="http://your-server:3003">
                     </div>
                     <div class="field">
                         <label for="uploadMaxMb">Upload Max (MB)</label>
@@ -651,11 +691,11 @@
                     <div class="field">
                         <label>Upload Controls</label>
                         <div class="row">
-                            <label style="display:flex; align-items:center; gap:8px;">
+                            <label class="check">
                                 <input id="uploadEnabled" type="checkbox" checked>
                                 Upload enabled
                             </label>
-                            <label style="display:flex; align-items:center; gap:8px;">
+                            <label class="check">
                                 <input id="requireUploadToken" type="checkbox">
                                 Require upload token
                             </label>
@@ -672,7 +712,7 @@
                     <div class="field">
                         <label>Auto-download</label>
                         <div class="row">
-                            <label style="display:flex; align-items:center; gap:8px;">
+                            <label class="check">
                                 <input id="autoDownloadMedia" type="checkbox">
                                 Auto-download media
                             </label>
@@ -686,14 +726,14 @@
                     <div class="field">
                         <label>Contact Resolution</label>
                         <div class="row">
-                            <label style="display:flex; align-items:center; gap:8px;">
+                            <label class="check">
                                 <input id="autoSelectContact" type="checkbox">
                                 Auto-select best contact match (only when a single match exists)
                             </label>
                         </div>
                     </div>
                 </div>
-                <div class="row stretch" style="margin-top: 16px;">
+                <div class="row stretch">
                     <span id="settingsStatus"></span>
                     <button id="saveSettingsBtn" onclick="saveSettings()">Save Settings</button>
                 </div>
@@ -703,12 +743,12 @@
         <div id="notifyTab" class="tab-panel">
             <div class="settings">
                 <div class="panel-title">Notifications</div>
-                <div class="hint" style="margin-bottom:12px;">New incoming messages that pass these filters are streamed to <code>/api/events</code>, where an assistant or a script can pick them up.</div>
+                <div class="hint lead">New incoming messages that pass these filters are streamed to <code>/api/events</code>, where an assistant or a script can pick them up.</div>
                 <div class="settings-grid">
                     <div class="field">
                         <label>Status</label>
                         <div class="row">
-                            <label style="display:flex; align-items:center; gap:8px;">
+                            <label class="check">
                                 <input id="notifyEnabled" type="checkbox">
                                 Notifications enabled
                             </label>
@@ -732,7 +772,7 @@
                     </div>
                 </div>
 
-                <div class="field" style="margin-top:16px;">
+                <div class="field spaced">
                     <label>Always notify these chats</label>
                     <div id="notifyChats" class="chip-list"></div>
                     <div class="chip-picker">
@@ -741,9 +781,9 @@
                     </div>
                 </div>
 
-                <div class="field" style="margin-top:16px;">
+                <div class="field spaced">
                     <label>The assistant may reply on its own in</label>
-                    <div class="hint" style="margin-bottom:6px;">Only you can change this list; the assistant can read it but not edit it. Messages in these chats are marked <code>autoReplyAllowed</code>. Keep it short.</div>
+                    <div class="hint tight">Only you can change this list; the assistant can read it but not edit it. Messages in these chats are marked <code>autoReplyAllowed</code>. Keep it short.</div>
                     <div id="notifyAutoReply" class="chip-list"></div>
                     <div class="chip-picker">
                         <input type="text" placeholder="Search a chat to allow..." oninput="searchNotifyChats(this.value, 'auto_reply_chats')">
@@ -751,12 +791,12 @@
                     </div>
                 </div>
 
-                <div class="row stretch" style="margin-top: 16px;">
+                <div class="row stretch">
                     <span id="notifyStatus"></span>
                     <button onclick="saveNotifySettings()">Save Notifications</button>
                 </div>
 
-                <div class="field" style="margin-top:20px;">
+                <div class="field spaced-more">
                     <label>Live: recent notifications</label>
                     <div id="notifyFeed" class="notify-feed"><div class="hint">Waiting for new messages...</div></div>
                 </div>
@@ -770,7 +810,7 @@
                         <input id="chatSearch" type="text" placeholder="Search chats..." oninput="debouncedChatSearch(this.value)">
                     </div>
                     <div class="chat-list-scroll" id="chatListScroll"></div>
-                    <div class="chat-load-more-wrap" id="chatLoadMoreWrap" style="display:none">
+                    <div class="chat-load-more-wrap" id="chatLoadMoreWrap" hidden>
                         <button onclick="loadMoreChats()">Load more</button>
                     </div>
                 </div>
@@ -789,7 +829,7 @@
                 <label for="exportJid">Chat JID</label>
                 <input id="exportJid" type="text" placeholder="123456789@s.whatsapp.net or 123456789-12345@g.us">
                 <div class="row">
-                    <label style="display:flex; align-items:center; gap:8px;">
+                    <label class="check">
                         <input id="exportIncludeMedia" type="checkbox">
                         Include downloaded media
                     </label>
@@ -1383,7 +1423,7 @@
                 }
 
                 const loadMoreWrap = document.getElementById('chatLoadMoreWrap');
-                loadMoreWrap.style.display = chatState.chatOffset < chatState.chatTotal ? '' : 'none';
+                loadMoreWrap.hidden = chatState.chatOffset >= chatState.chatTotal;
             } catch (e) {
                 logMessage('Failed to load chats', 'error');
             }
@@ -1423,7 +1463,7 @@
                         <button class="btn-export-chat" onclick="exportCurrentChat()">Export</button>
                     </div>
                 </div>
-                <div class="msg-load-older" id="msgLoadOlderWrap" style="display:none">
+                <div class="msg-load-older" id="msgLoadOlderWrap" hidden>
                     <button onclick="loadOlderMessages()">Load older messages</button>
                 </div>
                 <div class="msg-scroll" id="msgScroll">
@@ -1529,7 +1569,7 @@
             return `<div class="poll-card">
                     <div class="poll-question">${event.canceled ? '<s>' : ''}${escHtml(event.name || 'Event')}${event.canceled ? '</s> (canceled)' : ''}</div>
                     ${details}
-                    <div style="margin-top:8px">${answers || '<div class="poll-voters">No answers yet</div>'}</div>
+                    <div class="poll-answers">${answers || '<div class="poll-voters">No answers yet</div>'}</div>
                 </div>`;
         }
 
@@ -1572,7 +1612,7 @@
                     ? eventCard(msg.event)
                     : msg.body
                     ? escHtml(msg.body)
-                    : (label ? '' : '<em style="opacity:0.4">…</em>');
+                    : (label ? '' : '<em class="msg-blank">…</em>');
 
                 wrap.innerHTML = `
                     <div class="msg-bubble">
@@ -1611,7 +1651,7 @@
 
                 const loadOlder = document.getElementById('msgLoadOlderWrap');
                 if (loadOlder) {
-                    loadOlder.style.display = chatState.msgOffset < chatState.msgTotal ? '' : 'none';
+                    loadOlder.hidden = chatState.msgOffset >= chatState.msgTotal;
                 }
             } catch (e) {
                 logMessage('Failed to load messages', 'error');
@@ -1635,6 +1675,7 @@
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
             logMessage('Admin panel loaded', 'info');
+            document.getElementById('mediaBaseUrl').placeholder = window.location.origin;
             checkStatus();
             loadSettings();
             startQrAutoRefresh();
