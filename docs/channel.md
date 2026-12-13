@@ -33,6 +33,8 @@ The channel is for Claude Code only. claude.ai and other MCP clients cannot rece
 
 ## Quick start
 
+The admin page can prepare the files for you: **Notifications → Connect Claude Code** offers `.mcp.json` with the server address filled in, `CLAUDE.md` and the start command.
+
 A ready-made folder is in [`examples/claude-code-channel/`](../examples/claude-code-channel/):
 
 | File | What it is |
