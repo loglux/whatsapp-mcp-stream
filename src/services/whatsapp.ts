@@ -33,6 +33,7 @@ import {
   summariseReactions,
   type ReactionSummary,
 } from "../core/reaction-summary.js";
+import { rebuildSentMessage } from "../core/retry-message.js";
 import { WhatsAppSync } from "./whatsapp-sync.js";
 import { GroupAuditEngine } from "./group-audit.js";
 import { IdempotencyManager } from "./idempotency-manager.js";
@@ -517,7 +518,18 @@ export class WhatsAppService {
           },
           "getMessage lookup",
         );
-        return found?.message;
+        if (found?.message) return found.message;
+        // Sent before the last restart: rebuild it from the database.
+        const rebuilt =
+          this.storeService && key?.id && key.fromMe !== false
+            ? rebuildSentMessage(
+                this.storeService,
+                chatJids.map((chatJid) => `${chatJid}:${key.id}`),
+              )
+            : undefined;
+        if (rebuilt)
+          log.info({ id: key.id }, "getMessage served from database");
+        return rebuilt;
       };
       await this.client.initialize(getCachedMessage);
 
