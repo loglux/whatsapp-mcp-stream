@@ -46,10 +46,10 @@ const CONTROLS = [
   "chatListScroll",
   "chatLoadMoreWrap",
   "msgArea",
-  "exportJid",
   "exportIncludeMedia",
-  "exportBtn",
   "statusSnapshot",
+  "offlineBanner",
+  "statMessages",
   "logEntries",
 ];
 
@@ -65,7 +65,6 @@ const ACTIONS = [
   "debouncedChatSearch",
   "loadMoreChats",
   "loadOlderMessages",
-  "exportChat",
   "exportCurrentChat",
 ];
 

@@ -624,6 +624,71 @@
             .chat-list-panel { width: 100%; min-width: unset; border-right: none; border-bottom: 1px solid var(--white-a08); max-height: 260px; }
             .msg-area { min-height: 360px; }
         }
+    
+        /* Sections */
+        body { min-height: 100vh; background-attachment: fixed; padding: 20px 18px; }
+        .container { max-width: 1240px; }
+        button.status { box-shadow: none; }
+        .card {
+            margin-top: 14px; padding: 18px; border-radius: 14px;
+            border: 1px solid var(--white-a10); background: var(--shade-a25);
+            display: flex; flex-direction: column; gap: 12px;
+        }
+        .card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+        .settings { margin-top: 0; padding: 0; border: 0; background: none; }
+        .settings {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+            column-gap: 14px; align-items: start;
+        }
+        .settings .wide, .settings .save-bar { grid-column: 1 / -1; }
+        .settings .card { min-width: 0; }
+        .card .hint { margin: 0; }
+        .field.off > label, .off .field > label, .off .hint { opacity: 0.5; }
+        input:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
+        .settings label.check { margin: 0; }
+        .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+        .action { display: flex; flex-direction: column; gap: 6px; }
+        .danger-zone {
+            display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+            padding-top: 14px; border-top: 1px solid var(--white-a10);
+        }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 14px; }
+        .stat {
+            display: flex; flex-direction: column; gap: 4px; padding: 14px 18px; border-radius: 14px;
+            border: 1px solid var(--white-a10); background: var(--shade-a25);
+        }
+        .stat b { font-size: 22px; }
+        .log { margin-top: 0; max-height: 300px; }
+        .details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+        .details pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 320px; overflow: auto; }
+        .banner {
+            display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+            margin-top: 4px; padding: 12px 16px; border-radius: 12px;
+            background: var(--warning-a15); border: 1px solid var(--warning-a35); color: var(--bad-text);
+        }
+        .banner.hidden { display: none; }
+        body:has(#statusTab.active) .banner button { display: none; }
+        button.logout:disabled { background: var(--off-bg); box-shadow: none; }
+        .save-bar { display: flex; gap: 12px; align-items: center; margin-top: 14px; }
+        .chat-layout { margin-top: 14px; height: calc(100vh - 260px); min-height: 460px; }
+        .msg-header-actions { display: flex; gap: 12px; align-items: center; }
+        .msg-header-actions label.check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+        .btn-back { display: none; }
+
+        @media (max-width: 720px) {
+            body { padding: 8px; }
+            .container { padding: 14px; }
+            .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+            .tab-btn { padding: 8px 2px; font-size: 12px; }
+            .chat-layout { height: calc(100vh - 210px); min-height: 420px; }
+            .chat-list-panel { max-height: none; height: 100%; border-bottom: none; }
+            .chat-layout .msg-area { display: none; min-height: 0; }
+            .chat-layout.chat-open .msg-area { display: flex; }
+            .chat-layout.chat-open .chat-list-panel { display: none; }
+            .msg-header { flex-wrap: wrap; }
+            .btn-back { display: inline-block; width: auto; }
+            .btn-export-chat { width: auto; }
+        }
     </style>
 </head>
 <body>
@@ -633,173 +698,127 @@
                 <h1>WhatsApp MCP Stream <span id="appVersion" class="app-version"></span></h1>
                 <div class="subtitle">Admin console for sessions, media, and exports</div>
             </div>
-            <div id="statusContainer" class="status not-authenticated">
+            <button type="button" id="statusContainer" class="status not-authenticated" onclick="showTab('statusTab')">
                 Checking authentication status...
-            </div>
-        </div>
-
-        <div id="qrContainer" class="qr-container hidden">
-            <h3>Scan QR Code with WhatsApp</h3>
-            <p>Open WhatsApp on your phone → Settings → Linked Devices → Link a Device</p>
-            <img id="qrImage" alt="QR Code">
-            <p><small>QR code will automatically update when needed</small></p>
-        </div>
-
-        <div class="controls">
-            <button id="getQrBtn" onclick="getQrCode()">
-                <span id="qrLoading" class="loading hidden"></span>
-                Get QR Code
-            </button>
-            <button id="checkStatusBtn" onclick="checkStatus()">
-                <span id="statusLoading" class="loading hidden"></span>
-                Check Status
-            </button>
-            <button id="forceResyncBtn" onclick="forceResync()">
-                <span id="resyncLoading" class="loading hidden"></span>
-                Force Resync
-            </button>
-            <button id="restartWaBtn" onclick="restartWa()">
-                <span id="restartLoading" class="loading hidden"></span>
-                Restart WhatsApp
-            </button>
-            <button id="logoutBtn" class="logout" onclick="logout()" disabled>
-                <span id="logoutLoading" class="loading hidden"></span>
-                Logout WhatsApp
             </button>
         </div>
 
-        <div class="tabs">
-            <button class="tab-btn active" data-tab="settingsTab" onclick="openTab('settingsTab', this)">Settings</button>
-            <button class="tab-btn" data-tab="chatsTab" onclick="openTab('chatsTab', this); initChatsTab()">Chats</button>
+        <div class="tabs" role="tablist">
+            <button class="tab-btn active" data-tab="statusTab" onclick="openTab('statusTab', this)">Status</button>
             <button class="tab-btn" data-tab="notifyTab" onclick="openTab('notifyTab', this); initNotifyTab()">Notifications</button>
-            <button class="tab-btn" data-tab="exportTab" onclick="openTab('exportTab', this)">Export</button>
-            <button class="tab-btn" data-tab="statusTab" onclick="openTab('statusTab', this)">Status</button>
+            <button class="tab-btn" data-tab="chatsTab" onclick="openTab('chatsTab', this); initChatsTab()">Chats</button>
+            <button class="tab-btn" data-tab="settingsTab" onclick="openTab('settingsTab', this)">Settings</button>
         </div>
 
-        <div id="settingsTab" class="tab-panel active">
-            <div class="settings">
-                <div class="panel-title">Settings</div>
-                <div class="settings-grid">
-                    <div class="field">
-                        <label for="mediaBaseUrl">Media Public Base URL</label>
-                        <input id="mediaBaseUrl" type="text" placeholder="http://your-server:3003">
+        <div id="offlineBanner" class="banner hidden" role="alert">
+            <span id="offlineText">WhatsApp is not connected. New messages are not arriving.</span>
+            <button type="button" onclick="showTab('statusTab')">Open Status</button>
+        </div>
+
+        <div id="statusTab" class="tab-panel active">
+            <section class="card">
+                <h2>Connection</h2>
+                <div id="accountLine" class="hint"></div>
+                <div id="qrContainer" class="qr-container hidden">
+                    <h3>Scan QR Code with WhatsApp</h3>
+                    <p>Open WhatsApp on your phone → Settings → Linked Devices → Link a Device</p>
+                    <img id="qrImage" alt="QR Code">
+                    <p><small>QR code will automatically update when needed</small></p>
+                </div>
+                <div class="actions">
+                    <div class="action">
+                        <button id="checkStatusBtn" onclick="checkStatus()"><span id="statusLoading" class="loading hidden"></span>Check Status</button>
+                        <span class="hint">Read the current state into the log.</span>
                     </div>
-                    <div class="field">
-                        <label for="uploadMaxMb">Upload Max (MB)</label>
-                        <input id="uploadMaxMb" type="text" placeholder="50">
+                    <div class="action">
+                        <button id="getQrBtn" onclick="getQrCode()"><span id="qrLoading" class="loading hidden"></span>Get QR Code</button>
+                        <span class="hint">Only needed while not linked.</span>
                     </div>
-                    <div class="field">
-                        <label>Upload Controls</label>
-                        <div class="row">
-                            <label class="check">
-                                <input id="uploadEnabled" type="checkbox" checked>
-                                Upload enabled
-                            </label>
-                            <label class="check">
-                                <input id="requireUploadToken" type="checkbox">
-                                Require upload token
-                            </label>
-                        </div>
+                    <div class="action">
+                        <button id="forceResyncBtn" onclick="forceResync()"><span id="resyncLoading" class="loading hidden"></span>Force Resync</button>
+                        <span class="hint">Chats or contacts look out of date.</span>
                     </div>
-                    <div class="field">
-                        <label for="maxFilesPerUpload">Max files per upload</label>
-                        <input id="maxFilesPerUpload" type="text" placeholder="1">
-                    </div>
-                    <div class="field">
-                        <label for="uploadToken">Upload Token</label>
-                        <input id="uploadToken" type="password" placeholder="set a token">
-                    </div>
-                    <div class="field">
-                        <label>Auto-download</label>
-                        <div class="row">
-                            <label class="check">
-                                <input id="autoDownloadMedia" type="checkbox">
-                                Auto-download media
-                            </label>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <label for="autoDownloadMaxMb">Auto-download max size (MB)</label>
-                        <input id="autoDownloadMaxMb" type="text" placeholder="50">
-                        <div class="hint">0 = unlimited. Leave empty to keep the current value.</div>
-                    </div>
-                    <div class="field">
-                        <label>Contact Resolution</label>
-                        <div class="row">
-                            <label class="check">
-                                <input id="autoSelectContact" type="checkbox">
-                                Auto-select best contact match (only when a single match exists)
-                            </label>
-                        </div>
+                    <div class="action">
+                        <button id="restartWaBtn" onclick="restartWa()"><span id="restartLoading" class="loading hidden"></span>Restart WhatsApp</button>
+                        <span class="hint">Messages stopped arriving.</span>
                     </div>
                 </div>
-                <div class="row stretch">
-                    <span id="settingsStatus"></span>
-                    <button id="saveSettingsBtn" onclick="saveSettings()">Save Settings</button>
+                <div class="danger-zone">
+                    <span class="hint">Unlinks this server from your phone. You will need to scan a QR code again.</span>
+                    <button id="logoutBtn" class="logout" onclick="logout()" disabled><span id="logoutLoading" class="loading hidden"></span>Logout WhatsApp</button>
                 </div>
+            </section>
+
+            <div class="stats">
+                <div class="stat"><span class="hint">Messages stored</span><b id="statMessages">–</b></div>
+                <div class="stat"><span class="hint">Media files saved</span><b id="statMedia">–</b></div>
+                <div class="stat"><span class="hint">Contacts</span><b id="statContacts">–</b></div>
+                <div class="stat"><span class="hint">Last update from WhatsApp</span><b id="statUpdated">–</b></div>
             </div>
+
+            <section class="card">
+                <h2>Activity Log</h2>
+                <div class="log"><div id="logEntries"></div></div>
+                <details class="details">
+                    <summary>Technical details</summary>
+                    <pre id="statusSnapshot">No status loaded yet.</pre>
+                </details>
+            </section>
         </div>
 
         <div id="notifyTab" class="tab-panel">
             <div class="settings">
-                <div class="panel-title">Notifications</div>
-                <div class="hint lead">New incoming messages that pass these filters are streamed to <code>/api/events</code>, where an assistant or a script can pick them up.</div>
-                <div class="settings-grid">
-                    <div class="field">
-                        <label>Status</label>
-                        <div class="row">
-                            <label class="check">
-                                <input id="notifyEnabled" type="checkbox">
-                                Notifications enabled
-                            </label>
+                <section class="card">
+                    <h2>What reaches the assistant</h2>
+                    <div class="hint lead">New incoming messages that pass these filters are streamed to <code>/api/events</code>, where an assistant or a script can pick them up.</div>
+                    <label class="check"><input id="notifyEnabled" type="checkbox"> Notifications enabled</label>
+                    <div class="settings-grid">
+                        <div class="field">
+                            <label for="notifyScope">Which chats</label>
+                            <select id="notifyScope">
+                                <option value="all">All direct chats (+ groups by rule)</option>
+                                <option value="selected">Only the chosen chats below</option>
+                            </select>
+                        </div>
+                        <div class="field" id="notifyGroupsField">
+                            <label for="notifyGroups">Group messages</label>
+                            <select id="notifyGroups">
+                                <option value="mentions">Only when I am @mentioned</option>
+                                <option value="all">All messages</option>
+                                <option value="none">None</option>
+                            </select>
+                            <div id="notifyGroupsHint" class="hint"></div>
                         </div>
                     </div>
                     <div class="field">
-                        <label for="notifyScope">Which chats</label>
-                        <select id="notifyScope">
-                            <option value="all">All direct chats (+ groups by rule)</option>
-                            <option value="selected">Only the chosen chats below</option>
-                        </select>
+                        <label>Always notify these chats</label>
+                        <div id="notifyChats" class="chip-list"></div>
+                        <div class="chip-picker">
+                            <input type="text" placeholder="Search a chat or group to add..." oninput="searchNotifyChats(this.value, 'chats')">
+                            <div class="chip-results" id="notifyChatsResults"></div>
+                        </div>
                     </div>
-                    <div class="field">
-                        <label for="notifyGroups">Group messages</label>
-                        <select id="notifyGroups">
-                            <option value="mentions">Only when I am @mentioned</option>
-                            <option value="all">All messages</option>
-                            <option value="none">None</option>
-                        </select>
-                        <div class="hint">Applies with "All direct chats". Chosen chats always notify.</div>
-                    </div>
-                </div>
+                </section>
 
-                <div class="field spaced">
-                    <label>Always notify these chats</label>
-                    <div id="notifyChats" class="chip-list"></div>
-                    <div class="chip-picker">
-                        <input type="text" placeholder="Search a chat or group to add..." oninput="searchNotifyChats(this.value, 'chats')">
-                        <div class="chip-results" id="notifyChatsResults"></div>
-                    </div>
-                </div>
-
-                <div class="field spaced">
-                    <label>The assistant may reply on its own in</label>
-                    <div class="hint tight">Only you can change this list; the assistant can read it but not edit it. Messages in these chats are marked <code>autoReplyAllowed</code>. Keep it short.</div>
+                <section class="card">
+                    <h2>The assistant may reply on its own in</h2>
+                    <div class="hint lead">Only you can change this list; the assistant can read it but not edit it. Messages in these chats are marked <code>autoReplyAllowed</code>. Keep it short.</div>
                     <div id="notifyAutoReply" class="chip-list"></div>
                     <div class="chip-picker">
                         <input type="text" placeholder="Search a chat to allow..." oninput="searchNotifyChats(this.value, 'auto_reply_chats')">
                         <div class="chip-results" id="notifyAutoReplyResults"></div>
                     </div>
-                </div>
+                </section>
 
-                <div class="row stretch">
-                    <span id="notifyStatus"></span>
+                <div class="save-bar">
                     <button onclick="saveNotifySettings()">Save Notifications</button>
+                    <span id="notifyStatus" role="status"></span>
                 </div>
 
-                <div class="field spaced-more">
-                    <label>Live: recent notifications</label>
+                <section class="card wide">
+                    <h2>Live: recent notifications</h2>
                     <div id="notifyFeed" class="notify-feed"><div class="hint">Waiting for new messages...</div></div>
-                </div>
+                </section>
             </div>
         </div>
 
@@ -823,31 +842,53 @@
             </div>
         </div>
 
-        <div id="exportTab" class="tab-panel">
+        <div id="settingsTab" class="tab-panel">
             <div class="settings">
-                <div class="panel-title">Export Chat</div>
-                <label for="exportJid">Chat JID</label>
-                <input id="exportJid" type="text" placeholder="123456789@s.whatsapp.net or 123456789-12345@g.us">
-                <div class="row">
-                    <label class="check">
-                        <input id="exportIncludeMedia" type="checkbox">
-                        Include downloaded media
-                    </label>
-                    <button id="exportBtn" onclick="exportChat()">Export</button>
+                <section class="card">
+                    <h2>Media</h2>
+                    <label class="check"><input id="autoDownloadMedia" type="checkbox"> Auto-download media</label>
+                    <div class="field">
+                        <label for="autoDownloadMaxMb">Auto-download max size (MB)</label>
+                        <input id="autoDownloadMaxMb" type="text" placeholder="50">
+                        <div class="hint">0 = unlimited. Leave empty to keep the current value.</div>
+                    </div>
+                    <div class="field">
+                        <label for="mediaBaseUrl">Media Public Base URL</label>
+                        <input id="mediaBaseUrl" type="text" placeholder="http://your-server:3003">
+                        <div class="hint">The address used in links to saved and uploaded files.</div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <h2>Uploads</h2>
+                    <label class="check"><input id="uploadEnabled" type="checkbox" checked> Upload enabled</label>
+                    <div class="settings-grid" id="uploadFields">
+                        <div class="field">
+                            <label for="uploadMaxMb">Upload Max (MB)</label>
+                            <input id="uploadMaxMb" type="text" placeholder="50">
+                        </div>
+                        <div class="field">
+                            <label for="maxFilesPerUpload">Max files per upload</label>
+                            <input id="maxFilesPerUpload" type="text" placeholder="1">
+                        </div>
+                    </div>
+                    <label class="check"><input id="requireUploadToken" type="checkbox"> Require upload token</label>
+                    <div class="field" id="tokenField">
+                        <label for="uploadToken">Upload Token</label>
+                        <input id="uploadToken" type="password" placeholder="set a token">
+                    </div>
+                </section>
+
+                <section class="card">
+                    <h2>Contact Resolution</h2>
+                    <label class="check"><input id="autoSelectContact" type="checkbox"> Auto-select best contact match (only when a single match exists)</label>
+                </section>
+
+                <div class="save-bar">
+                    <button id="saveSettingsBtn" onclick="saveSettings()">Save Settings</button>
+                    <span id="settingsStatus" role="status"></span>
                 </div>
             </div>
-        </div>
-
-        <div id="statusTab" class="tab-panel">
-            <div class="settings">
-                <div class="panel-title">Status</div>
-                <div id="statusSnapshot">No status loaded yet.</div>
-            </div>
-        </div>
-
-        <div class="log">
-            <h4>Activity Log</h4>
-            <div id="logEntries"></div>
         </div>
     </div>
 
@@ -873,6 +914,32 @@
             button.classList.add('active');
         }
 
+        function showTab(tabId) {
+            openTab(tabId, document.querySelector(`.tab-btn[data-tab="${tabId}"]`));
+        }
+
+        // Fields that do nothing under the current choice are dimmed, with the reason.
+        function syncForms() {
+            const only = document.getElementById('notifyScope').value === 'selected';
+            document.getElementById('notifyGroups').disabled = only;
+            document.getElementById('notifyGroupsField').classList.toggle('off', only);
+            document.getElementById('notifyGroupsHint').textContent = only
+                ? 'Not used: only the chosen chats notify.'
+                : 'Chosen chats always notify.';
+            const uploads = document.getElementById('uploadEnabled').checked;
+            const token = document.getElementById('requireUploadToken').checked;
+            for (const [id, on] of [['uploadFields', uploads], ['tokenField', uploads && token]]) {
+                const box = document.getElementById(id);
+                box.classList.toggle('off', !on);
+                box.querySelectorAll('input').forEach(input => { input.disabled = !on; });
+            }
+            document.getElementById('requireUploadToken').disabled = !uploads;
+        }
+
+        function markUnsaved(statusId) {
+            document.getElementById(statusId).textContent = 'Unsaved changes';
+        }
+
         function formatTs(ts) {
             if (!ts) return 'n/a';
             try {
@@ -889,6 +956,14 @@
 
             isAuthenticated = authStatus;
             isReady = readyStatus;
+
+            const offline = !authStatus || !readyStatus;
+            document.getElementById('offlineBanner').classList.toggle('hidden', !offline);
+            document.getElementById('offlineText').textContent = authStatus
+                ? 'WhatsApp is still connecting. New messages may not arrive yet.'
+                : 'WhatsApp is not linked. New messages are not arriving.';
+
+            document.getElementById('getQrBtn').disabled = authStatus;
 
             if (authStatus) {
                 statusContainer.className = 'status authenticated';
@@ -929,15 +1004,30 @@
             }
         }
 
+        // Shows the state everywhere it appears; writes nothing to the log.
+        async function refreshStatus() {
+            const data = await apiRequest('/api/status');
+            updateStatus(data.authenticated, data.ready);
+            if (data.ownJid) chatState.ownJid = data.ownJid;
+            if (data.version) document.getElementById('appVersion').textContent = `v${data.version}`;
+            document.getElementById('accountLine').textContent = data.ownJid
+                ? `Linked account: +${data.ownJid.split('@')[0].split(':')[0]}`
+                : 'No account linked.';
+            document.getElementById('statMessages').textContent = (data.dbMessages ?? 0).toLocaleString();
+            document.getElementById('statMedia').textContent = (data.dbMedia ?? 0).toLocaleString();
+            document.getElementById('statContacts').textContent = (data.dbContacts ?? 0).toLocaleString();
+            const updated = data.lastMessagesSyncAt || data.lastChatsSyncAt;
+            document.getElementById('statUpdated').textContent = updated ? fmtChatTime(updated) : '–';
+            document.getElementById('statusSnapshot').textContent = JSON.stringify(data, null, 2);
+            return data;
+        }
+
         async function checkStatus() {
             const loading = document.getElementById('statusLoading');
             loading.classList.remove('hidden');
 
             try {
-                const data = await apiRequest('/api/status');
-                updateStatus(data.authenticated, data.ready);
-                if (data.ownJid) chatState.ownJid = data.ownJid;
-                if (data.version) document.getElementById('appVersion').textContent = `v${data.version}`;
+                const data = await refreshStatus();
                 logMessage(
                     `Status: ${data.authenticated ? 'Authenticated' : 'Not authenticated'}${data.ready ? ' (ready)' : ''}`,
                     'success'
@@ -953,8 +1043,6 @@
                     `DB: chats=${data.dbChats ?? 0}, messages=${data.dbMessages ?? 0}, media=${data.dbMedia ?? 0}`,
                     'info'
                 );
-                const statusSnapshot = document.getElementById('statusSnapshot');
-                statusSnapshot.textContent = JSON.stringify(data, null, 2);
             } catch (error) {
                 logMessage('Failed to check status', 'error');
             } finally {
@@ -1012,6 +1100,7 @@
                 document.getElementById('notifyScope').value = notifySettings.scope;
                 document.getElementById('notifyGroups').value = notifySettings.groups;
                 renderNotifyChips();
+                syncForms();
             } catch (error) {
                 logMessage('Failed to load notification settings', 'error');
             }
@@ -1063,11 +1152,13 @@
             notifySettings.chat_names = { ...(notifySettings.chat_names || {}), [jid]: name };
             document.getElementById(key === 'chats' ? 'notifyChatsResults' : 'notifyAutoReplyResults').innerHTML = '';
             renderNotifyChips();
+            markUnsaved('notifyStatus');
         }
 
         function removeNotifyChat(key, jid) {
             notifySettings[key] = (notifySettings[key] || []).filter(j => j !== jid);
             renderNotifyChips();
+            markUnsaved('notifyStatus');
         }
 
         async function saveNotifySettings() {
@@ -1105,6 +1196,7 @@
                     document.getElementById('autoDownloadMaxMb').value = String(data.auto_download_max_mb);
                 }
                 document.getElementById('autoSelectContact').checked = Boolean(data.auto_select_contact);
+                syncForms();
             } catch (error) {
                 logMessage('Failed to load settings', 'error');
             }
@@ -1200,17 +1292,6 @@
             } finally {
                 loading.classList.add('hidden');
             }
-        }
-
-        function exportChat() {
-            const jid = document.getElementById('exportJid').value.trim();
-            if (!jid) {
-                logMessage('Please enter a chat JID to export', 'error');
-                return;
-            }
-            const includeMedia = document.getElementById('exportIncludeMedia').checked;
-            const url = `${API_BASE}/api/export/chat/${encodeURIComponent(jid)}?include_media=${includeMedia ? 'true' : 'false'}`;
-            window.open(url, '_blank');
         }
 
         // Auto-refresh QR code when not authenticated
@@ -1452,14 +1533,17 @@
                 el.classList.toggle('active', el.dataset.jid === jid);
             });
 
+            document.querySelector('.chat-layout').classList.add('chat-open');
             const area = document.getElementById('msgArea');
             area.innerHTML = `
                 <div class="msg-header">
+                    <button type="button" class="btn-export-chat btn-back" onclick="closeChat()">Back</button>
                     <div class="msg-header-info">
                         <div class="msg-header-name">${escHtml(name)}</div>
                         <div class="msg-header-jid">${escHtml(jid)}</div>
                     </div>
                     <div class="msg-header-actions">
+                        <label class="check"><input id="exportIncludeMedia" type="checkbox"> Include downloaded media</label>
                         <button class="btn-export-chat" onclick="exportCurrentChat()">Export</button>
                     </div>
                 </div>
@@ -1471,6 +1555,10 @@
                 </div>`;
 
             await fetchAndRenderMessages(jid, true);
+        }
+
+        function closeChat() {
+            document.querySelector('.chat-layout').classList.remove('chat-open');
         }
 
         const MEDIA_ACTIONS = {
@@ -1666,7 +1754,8 @@
 
         function exportCurrentChat() {
             if (!chatState.activeJid) return;
-            const url = `${API_BASE}/api/export/chat/${encodeURIComponent(chatState.activeJid)}`;
+            const includeMedia = document.getElementById('exportIncludeMedia').checked;
+            const url = `${API_BASE}/api/export/chat/${encodeURIComponent(chatState.activeJid)}?include_media=${includeMedia}`;
             window.open(url, '_blank');
         }
 
@@ -1678,6 +1767,13 @@
             document.getElementById('mediaBaseUrl').placeholder = window.location.origin;
             checkStatus();
             loadSettings();
+            setInterval(() => refreshStatus().catch(() => {}), 15000);
+            for (const [panel, statusId] of [['settingsTab', 'settingsStatus'], ['notifyTab', 'notifyStatus']]) {
+                document.getElementById(panel).addEventListener('change', (e) => {
+                    syncForms();
+                    if (!e.target.closest('.chip-picker')) markUnsaved(statusId);
+                });
+            }
             startQrAutoRefresh();
         });
     </script>
