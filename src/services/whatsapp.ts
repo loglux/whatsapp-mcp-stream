@@ -49,6 +49,11 @@ import {
   type ExtendedPollSpec,
 } from "../core/poll-builder.js";
 import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
+import {
+  RawStanzaLog,
+  rawStanzaLogEnabled,
+  rawStanzaLogPath,
+} from "./raw-stanza-log.js";
 import { AutoDownloadManager } from "./auto-download-manager.js";
 import { StorageWriter } from "./storage-writer.js";
 import { ContactPresenter } from "./contact-presenter.js";
@@ -126,6 +131,7 @@ export class WhatsAppService {
   private readonly eventStreamPath =
     process.env.WA_EVENT_STREAM_PATH || "/app/wa-events.log";
   private eventStreamWriter: fs.WriteStream | null = null;
+  private rawStanzaLog: RawStanzaLog | null = null;
   private eventStreamBytes = 0;
   private readonly logRotation = rotationLimitsFromEnv();
   private groupAudit: GroupAuditEngine;
@@ -590,6 +596,20 @@ export class WhatsAppService {
           );
         } catch (err) {
           log.warn({ err }, "Failed to enable WhatsApp event stream capture");
+        }
+      }
+
+      if (rawStanzaLogEnabled()) {
+        try {
+          this.rawStanzaLog?.close();
+          this.rawStanzaLog = new RawStanzaLog(rawStanzaLogPath());
+          this.rawStanzaLog.attach(sock.ws);
+          log.info(
+            { path: rawStanzaLogPath() },
+            "Raw WhatsApp packet capture enabled (groups, participants, notifications)",
+          );
+        } catch (err) {
+          log.warn({ err }, "Failed to enable raw WhatsApp packet capture");
         }
       }
 
@@ -1183,6 +1203,8 @@ export class WhatsAppService {
       }
       this.eventStreamWriter = null;
     }
+    this.rawStanzaLog?.close();
+    this.rawStanzaLog = null;
     this.sync.clearWarmupTimer();
     this.isAuthenticatedFlag = false;
     this.isReadyFlag = false;

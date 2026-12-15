@@ -32,6 +32,8 @@ Set these in `docker-compose.yml` (or a local `docker-compose.override.yml`).
 | `WA_EVENT_LOG` | `0` | Log a summary of every WhatsApp event (debugging, verbose). |
 | `WA_EVENT_STREAM` | `0` | Write the raw WhatsApp event stream to a file (debugging, large). |
 | `WA_EVENT_STREAM_PATH` | `/app/logs/wa-events.log` | File for the raw event stream. |
+| `WA_RAW_STANZA_LOG` | `0` | Write the packets WhatsApp sends about groups, participants and notifications to a file exactly as received, before Baileys parses them (debugging). Message packets are never written. |
+| `WA_RAW_STANZA_PATH` | `/app/logs/wa-stanzas.log` | File for the raw packets. |
 
 ## Media and uploads
 

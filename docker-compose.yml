@@ -17,6 +17,10 @@ services:
       # Capture full Baileys event stream to file (debugging; large files)
       - WA_EVENT_STREAM=0
       - WA_EVENT_STREAM_PATH=/app/logs/wa-events.log
+      # Record raw group/participant/notification packets as WhatsApp sent
+      # them, before Baileys parses them (debugging; never records messages)
+      - WA_RAW_STANZA_LOG=0
+      - WA_RAW_STANZA_PATH=/app/logs/wa-stanzas.log
       # Reconnect safety net after force resync (1=enabled)
       - WA_RESYNC_RECONNECT=1
       - WA_RESYNC_RECONNECT_DELAY_MS=15000
