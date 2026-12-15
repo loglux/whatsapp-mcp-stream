@@ -76,6 +76,24 @@ By default every client of `/api/events` receives the same messages and shares o
 GET /api/events?stream=work
 ```
 
+```mermaid
+flowchart LR
+    wa["WhatsApp<br/>new message"] --> route{"Which stream<br/>owns the chat?"}
+
+    route -->|"pinned to work"| work["stream: work"]
+    route -->|"pinned to family"| family["stream: family"]
+    route -->|"not pinned,<br/>a stream takes it"| other["first stream by name<br/>whose takes fits"]
+    route -->|"otherwise,<br/>if filters allow"| main["main stream"]
+
+    work -->|"/api/events?stream=work"| a1["Assistant 1<br/>(work, own machine)"]
+    family -->|"/api/events?stream=family"| a2["Assistant 2<br/>(personal)"]
+    other --> a2
+    main -->|"/api/events"| a3["Assistant 3<br/>(default)"]
+
+    a1 & a2 & a3 -->|"MCP tools /mcp"| tools["Reply, react, mark read"]
+    all["/api/events?stream=all"] -.-> feed["Admin live feed<br/>(every stream)"]
+```
+
 A chat belongs to exactly one stream. For each message:
 
 1. A chat **pinned** to a stream goes to that stream only (and no longer to the main one). A disabled stream drops its pinned chats.
