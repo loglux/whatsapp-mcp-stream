@@ -66,6 +66,7 @@ claude --dangerously-load-development-channels server:whatsapp-channel
 | **With Remote Control** (`claude --remote-control`) | Watch and steer the same session from claude.ai or the Claude mobile app. |
 | **Several sources** | `WHATSAPP_EVENTS_URL` takes a comma-separated list, e.g. two WhatsApp servers. |
 | **Different assistants per folder** | Each folder has its own `.mcp.json` and `CLAUDE.md`: a "secretary" and a "family bot" can differ. |
+| **Several assistants, each with its own chats** | Add a named stream in the admin UI and point the assistant at it: `WHATSAPP_EVENTS_URL=http://YOUR-SERVER:3003/api/events?stream=work`. Every chat belongs to one stream, so two assistants never answer the same message. See [Notifications](tools/notifications.md#several-assistants-named-streams). |
 | **Docker bridge** | No checkout on the machine that runs Claude Code. |
 
 ## Staying safe
@@ -73,7 +74,7 @@ claude --dangerously-load-development-channels server:whatsapp-channel
 - Message text comes from other people. The bridge labels it as data, the channel instructions repeat it, and `CLAUDE.md.example` makes it a rule. Keep that rule.
 - The assistant answers on its own only in chats where **you** allowed it: admin UI → *Notifications* → "The assistant may reply on its own in". The assistant can read this list but cannot change it. Events carry `auto_reply_allowed`.
 - Do not forward permission approvals through the channel: anyone who can message you could then approve actions.
-- Every event is a turn of the model and uses your usage limit. Keep the filters narrow (direct chats and @mentions are the default).
+- Every event is a turn of the model and uses your usage limit. Keep the filters narrow (direct chats and @mentions are the default). Assistants on the same account share one limit.
 
 ## Troubleshooting
 

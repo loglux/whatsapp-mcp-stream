@@ -11,6 +11,9 @@ const json = (value: unknown): CallToolResult => ({
  * Notification filters for the /api/events stream. The list of chats where
  * the assistant may reply on its own (auto_reply_chats) is readable here but
  * deliberately has no parameter: only a person can change it, in the admin UI.
+ * The same goes for the named streams (one per assistant): readable here,
+ * changed only by a person. The filters changed here are those of the main
+ * stream.
  */
 export function registerNotificationTools(
   server: McpServer,
@@ -20,13 +23,13 @@ export function registerNotificationTools(
     "get_notification_settings",
     {
       description:
-        "Show which incoming WhatsApp messages are sent as notifications to the event stream, and in which chats the user allowed the assistant to reply on its own (auto_reply_chats, read-only here).",
+        "Show which incoming WhatsApp messages are sent as notifications to the event stream, in which chats the user allowed the assistant to reply on its own (auto_reply_chats), and the named streams of other assistants (read-only here).",
       inputSchema: z.object({}),
     },
     async (): Promise<CallToolResult> =>
       json({
         ...whatsappService.notifications.getSettings(),
-        note: "auto_reply_chats can only be changed by the user in the admin UI.",
+        note: "auto_reply_chats and the named streams can only be changed by the user in the admin UI.",
       }),
   );
 
@@ -34,7 +37,7 @@ export function registerNotificationTools(
     "update_notification_settings",
     {
       description:
-        "Change which incoming WhatsApp messages become notifications: on/off, all direct chats or only chosen chats, how group messages count, and which chats always notify. Only change what the user asked for. Cannot change auto_reply_chats.",
+        "Change which incoming WhatsApp messages become notifications in the main stream: on/off, all direct chats or only chosen chats, how group messages count, and which chats always notify. Only change what the user asked for. Cannot change auto_reply_chats or the named streams.",
       inputSchema: z.object({
         enabled: z
           .boolean()
