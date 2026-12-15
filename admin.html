@@ -340,6 +340,22 @@
         .chip-picker { margin-top: 8px; position: relative; }
         .chip-results { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
         .chip-results button { text-align: left; width: 100%; }
+        .stream-list { display: flex; flex-direction: column; gap: 12px; }
+        .stream-card {
+            display: flex; flex-direction: column; gap: 10px;
+            padding: 14px; border-radius: 12px;
+            border: 1px solid var(--white-a10); background: var(--white-a10);
+        }
+        .stream-head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+        .stream-head b { font-size: 15px; }
+        .stream-head button { width: auto; margin-left: auto; }
+        .stream-add { display: flex; flex-wrap: wrap; gap: 8px; }
+        .stream-add input { flex: 1 1 220px; }
+        .stream-add button { width: auto; }
+        .stream-tag {
+            padding: 0 8px; border-radius: 999px; background: var(--white-a18);
+            font-size: 11px;
+        }
         .notify-feed {
             display: flex; flex-direction: column; gap: 6px;
             max-height: 260px; overflow-y: auto; font-size: 13px;
@@ -826,6 +842,16 @@
                     </div>
                 </section>
 
+                <section class="card wide" id="streamsCard">
+                    <h2>Streams for several assistants</h2>
+                    <div class="hint lead">By default there is one stream and every assistant gets the same messages. Add a stream to give another assistant its own chats. A chat belongs to one stream only, so two assistants never get the same message; the rules above stay the main stream. Each assistant reads its own address.</div>
+                    <div id="streamList" class="stream-list"></div>
+                    <div class="stream-add">
+                        <input id="streamNewName" type="text" maxlength="32" placeholder="Name of a new stream, e.g. work (a-z, 0-9, - and _)">
+                        <button type="button" onclick="addStream()">Add stream</button>
+                    </div>
+                </section>
+
                 <div class="save-bar">
                     <button onclick="saveNotifySettings()">Save Notifications</button>
                     <span id="notifyStatus" role="status"></span>
@@ -1230,9 +1256,138 @@
             }
         }
 
+        const STREAM_TAKES = [
+            ['none', 'Only its pinned chats'],
+            ['direct', 'Also all direct chats'],
+            ['groups', 'Also all group messages'],
+            ['mentions', 'Also group messages that @mention me'],
+        ];
+
+        function streamChipsHtml(name, key) {
+            const names = notifySettings.chat_names || {};
+            const list = notifySettings.streams[name][key] || [];
+            return list.length
+                ? list.map(jid => `<span class="chip">${escHtml(names[jid] || jid)}<button type="button" title="Remove" data-action="remove-stream-chat" data-stream="${escHtml(name)}" data-key="${escHtml(key)}" data-jid="${escHtml(jid)}">✕</button></span>`).join('')
+                : '<span class="hint">None</span>';
+        }
+
+        function streamCardHtml(name) {
+            const st = notifySettings.streams[name];
+            const n = escHtml(name);
+            const base = API_BASE || window.location.origin;
+            const takes = STREAM_TAKES.map(([v, label]) => `<option value="${v}"${st.takes === v ? ' selected' : ''}>${label}</option>`).join('');
+            const chats = (key, title, hint, ph) => `
+                <div class="field">
+                    <label>${title}</label>
+                    ${hint ? `<div class="hint">${hint}</div>` : ''}
+                    <div class="chip-list">${streamChipsHtml(name, key)}</div>
+                    <div class="chip-picker">
+                        <input type="text" placeholder="${ph}" data-action="search-stream-chat" data-stream="${n}" data-key="${key}">
+                        <div class="chip-results" id="streamResults_${n}_${key}"></div>
+                    </div>
+                </div>`;
+            return `<div class="stream-card">
+                <div class="stream-head">
+                    <b>${n}</b>
+                    <label class="check"><input type="checkbox" data-action="stream-enabled" data-stream="${n}"${st.enabled ? ' checked' : ''}> Enabled</label>
+                    <button type="button" data-action="remove-stream" data-stream="${n}">Remove stream</button>
+                </div>
+                <div class="hint">The assistant reads <code>${escHtml(base)}/api/events?stream=${n}</code> (set it as <code>WHATSAPP_EVENTS_URL</code> of its channel).</div>
+                <div class="field">
+                    <label>Which chats</label>
+                    <select data-action="stream-takes" data-stream="${n}">${takes}</select>
+                </div>
+                ${chats('chats', 'Chats pinned to this stream', 'Always notify this stream, with all their messages; the main stream no longer gets them.', 'Search a chat or group to pin...')}
+                ${chats('auto_reply_chats', 'This assistant may reply on its own in', 'Only you can change this list.', 'Search a chat to allow...')}
+            </div>`;
+        }
+
+        function renderStreams() {
+            const el = document.getElementById('streamList');
+            const names = Object.keys(notifySettings.streams || {}).sort();
+            el.innerHTML = names.length
+                ? names.map(streamCardHtml).join('')
+                : '<span class="hint">No extra streams: every assistant reads the main stream.</span>';
+        }
+
+        function addStream() {
+            const input = document.getElementById('streamNewName');
+            const name = input.value.trim();
+            if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name) || name === 'main' || name === 'all') {
+                logMessage('A stream name uses a-z, 0-9, - and _ (not "main" or "all")', 'error');
+                return;
+            }
+            notifySettings.streams = notifySettings.streams || {};
+            if (notifySettings.streams[name]) { logMessage('That stream already exists', 'error'); return; }
+            if (Object.keys(notifySettings.streams).length >= 8) { logMessage('At most 8 streams', 'error'); return; }
+            notifySettings.streams[name] = { enabled: true, chats: [], takes: 'none', auto_reply_chats: [] };
+            input.value = '';
+            renderStreams();
+            markUnsaved('notifyStatus');
+        }
+
+        // A chat is pinned to one stream only: pinning it here frees it elsewhere.
+        function pinChat(name, jid) {
+            notifySettings.chats = (notifySettings.chats || []).filter(j => j !== jid);
+            for (const other of Object.values(notifySettings.streams)) {
+                other.chats = other.chats.filter(j => j !== jid);
+            }
+            notifySettings.streams[name].chats.push(jid);
+        }
+
+        let streamSearchTimer = null;
+        const streamList = document.getElementById('streamList');
+        streamList.addEventListener('input', (e) => {
+            const el = e.target.closest('[data-action="search-stream-chat"]');
+            if (!el) return;
+            const { stream, key } = el.dataset;
+            const resultsEl = document.getElementById(`streamResults_${stream}_${key}`);
+            clearTimeout(streamSearchTimer);
+            if (!el.value.trim()) { resultsEl.innerHTML = ''; return; }
+            streamSearchTimer = setTimeout(async () => {
+                try {
+                    const data = await apiRequest(`/api/chats?limit=8&q=${encodeURIComponent(el.value.trim())}`);
+                    resultsEl.innerHTML = (data.chats || []).map(c =>
+                        `<button type="button" data-action="add-stream-chat" data-stream="${escHtml(stream)}" data-key="${escHtml(key)}" data-jid="${escHtml(c.id)}" data-name="${escHtml(c.display_name)}">${c.is_group ? '👥' : '👤'} ${escHtml(c.display_name)}</button>`
+                    ).join('') || '<span class="hint">No chats found</span>';
+                } catch (_e) { resultsEl.innerHTML = ''; }
+            }, 250);
+        });
+        streamList.addEventListener('change', (e) => {
+            const el = e.target.closest('[data-action]');
+            if (!el || !notifySettings.streams[el.dataset.stream]) return;
+            const st = notifySettings.streams[el.dataset.stream];
+            if (el.dataset.action === 'stream-enabled') st.enabled = el.checked;
+            if (el.dataset.action === 'stream-takes' && STREAM_TAKES.some(([v]) => v === el.value)) st.takes = el.value;
+            markUnsaved('notifyStatus');
+        });
+        streamList.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn) return;
+            const { action, stream, key, jid, name } = btn.dataset;
+            const st = notifySettings.streams[stream];
+            if (!st) return;
+            if (action === 'remove-stream') {
+                delete notifySettings.streams[stream];
+            } else if ((key === 'chats' || key === 'auto_reply_chats') && action === 'add-stream-chat') {
+                notifySettings.chat_names = { ...(notifySettings.chat_names || {}), [jid]: name };
+                if (key === 'chats') pinChat(stream, jid);
+                else if (!st.auto_reply_chats.includes(jid)) st.auto_reply_chats.push(jid);
+            } else if ((key === 'chats' || key === 'auto_reply_chats') && action === 'remove-stream-chat') {
+                st[key] = st[key].filter(j => j !== jid);
+            } else {
+                return;
+            }
+            renderNotifyChips();
+            renderStreams();
+            markUnsaved('notifyStatus');
+        });
+
         async function initNotifyTab() {
             try {
                 notifySettings = await apiRequest('/api/notifications/settings');
+                notifySettings.streams = notifySettings.streams || {};
+                renderStreams();
                 document.getElementById('notifyEnabled').checked = notifySettings.enabled;
                 document.getElementById('notifyScope').value = notifySettings.scope;
                 document.getElementById('notifyGroups').value = notifySettings.groups;
@@ -1242,15 +1397,15 @@
                 logMessage('Failed to load notification settings', 'error');
             }
             if (!notifySource && window.EventSource) {
-                notifySource = new EventSource(`${API_BASE}/api/events?since=0`);
+                notifySource = new EventSource(`${API_BASE}/api/events?since=0&stream=all`);
                 notifySource.addEventListener('message', (e) => {
                     const ev = JSON.parse(e.data);
                     const feed = document.getElementById('notifyFeed');
-                    if (feed.querySelector('.hint')) feed.innerHTML = '';
+                    if (feed.querySelector(':scope > .hint')) feed.innerHTML = '';
                     const item = document.createElement('div');
                     item.className = 'notify-item';
                     const where = ev.isGroup ? `${ev.chatName} · ${ev.senderName || ev.senderId}` : ev.chatName;
-                    const flags = [ev.mentionsMe ? '@you' : '', ev.autoReplyAllowed ? 'auto-reply' : ''].filter(Boolean).join(' · ');
+                    const flags = [ev.stream && ev.stream !== 'main' ? 'stream ' + ev.stream : '', ev.mentionsMe ? '@you' : '', ev.autoReplyAllowed ? 'auto-reply' : ''].filter(Boolean).join(' · ');
                     item.innerHTML = `<b>${escHtml(where)}</b> <span class="hint">${new Date(ev.timestamp).toLocaleTimeString()}${flags ? ' · ' + escHtml(flags) : ''}</span><br>${escHtml(ev.text || '[' + ev.type + ']')}`;
                     feed.prepend(item);
                     while (feed.children.length > 20) feed.lastChild.remove();
@@ -1283,6 +1438,12 @@
         });
 
         function addNotifyChat(key, jid, name) {
+            if (key === 'chats') {
+                for (const st of Object.values(notifySettings.streams || {})) {
+                    st.chats = st.chats.filter(j => j !== jid);
+                }
+                renderStreams();
+            }
             const list = notifySettings[key] || [];
             if (!list.includes(jid)) list.push(jid);
             notifySettings[key] = list;
@@ -1308,8 +1469,11 @@
                     groups: document.getElementById('notifyGroups').value,
                     chats: notifySettings.chats,
                     auto_reply_chats: notifySettings.auto_reply_chats,
+                    streams: notifySettings.streams,
                 });
+                notifySettings.streams = notifySettings.streams || {};
                 renderNotifyChips();
+                renderStreams();
                 status.textContent = 'Saved';
                 logMessage('Notification settings updated', 'success');
             } catch (error) {

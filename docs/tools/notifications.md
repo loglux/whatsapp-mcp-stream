@@ -64,6 +64,36 @@ Set in the admin UI (**Notifications** tab), with `GET/POST /api/notifications/s
 | `groups` | `all` / `mentions` / `none` | `mentions` | With `scope: all`: all group messages, only those that @mention you, or none. |
 | `chats` | chat JIDs | — | Always notify, with all their messages (direct chats or groups). |
 | `auto_reply_chats` | chat JIDs | — | Chats where the assistant may answer without asking. **Only a person can change this**, in the admin UI or the REST API. |
+| `streams` | named streams | — | Extra streams for more than one assistant, see [Several assistants](#several-assistants-named-streams). **Only a person can change this** too. |
+
+These settings describe the **main stream**, the one every client gets without a name.
+
+## Several assistants: named streams
+
+By default every client of `/api/events` receives the same messages and shares one list of chats where answering alone is allowed. To run more than one assistant (a personal one and a work one, say) without them answering the same message twice, add **named streams**. Each assistant reads its own address:
+
+```text
+GET /api/events?stream=work
+```
+
+A chat belongs to exactly one stream. For each message:
+
+1. A chat **pinned** to a stream goes to that stream only (and no longer to the main one). A disabled stream drops its pinned chats.
+2. Otherwise the first enabled stream, by name, whose `takes` fits gets it.
+3. Otherwise the main stream gets it, if its own filters let it through.
+
+A stream has these settings (names: `a-z`, `0-9`, `-`, `_`, up to 32 characters, at most 8 streams; `main` and `all` are reserved):
+
+| Setting | Values | Default | Meaning |
+| --- | --- | --- | --- |
+| `enabled` | true / false | true | A disabled stream receives nothing. |
+| `chats` | chat JIDs | — | Pinned chats: always notify this stream, with all their messages. |
+| `takes` | `none` / `direct` / `groups` / `mentions` | `none` | Besides the pinned chats: every direct chat, every group message, or only group messages that @mention you. |
+| `auto_reply_chats` | chat JIDs | — | Chats where **this stream's** assistant may answer without asking. |
+
+Events carry a `stream` field, and a message is marked `autoReplyAllowed` by the list of the stream that owns the chat. An unknown stream name answers `404`. `?stream=all` carries every stream; the admin live feed uses it.
+
+Streams are set in the admin UI (**Notifications** tab, *Streams for several assistants*) or with `POST /api/notifications/settings` and a `streams` object (the whole map is replaced). The assistant's tools never change them: `get_notification_settings` shows them, `update_notification_settings` changes the main stream only. A new chat is not in any stream, so it goes to the main one until you pin it.
 
 ## `get_notification_settings`
 

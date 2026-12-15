@@ -55,6 +55,7 @@ export function toChannelMessage(e: NotificationEvent): {
   return {
     content,
     meta: {
+      stream: e.stream,
       chat_id: e.chatId,
       chat_name: e.chatName,
       message_id: e.messageId,
