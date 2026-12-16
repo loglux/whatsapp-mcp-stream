@@ -39,17 +39,24 @@ describe("shouldLogStanza", () => {
     expect(shouldLogStanza(node("message", { notify: "Someone" }))).toBe(false);
   });
 
-  it("skips receipts, acks, presence and chat state", () => {
-    for (const tag of ["receipt", "ack", "presence", "chatstate"]) {
+  it("skips receipts, acks, presence, chat state, statuses and calls", () => {
+    for (const tag of [
+      "receipt",
+      "ack",
+      "presence",
+      "chatstate",
+      "status",
+      "call",
+    ]) {
       expect(shouldLogStanza(node(tag, { notify: "x" }))).toBe(false);
     }
   });
 
   it("records other packets that carry a notify name, at any depth", () => {
     expect(
-      shouldLogStanza(node("call", {}, [node("offer", { notify: "A" })])),
+      shouldLogStanza(node("other", {}, [node("offer", { notify: "A" })])),
     ).toBe(true);
-    expect(shouldLogStanza(node("call", {}, [node("offer")]))).toBe(false);
+    expect(shouldLogStanza(node("other", {}, [node("offer")]))).toBe(false);
   });
 
   it("does not fail on binary content", () => {

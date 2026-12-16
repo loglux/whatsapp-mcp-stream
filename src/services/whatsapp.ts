@@ -49,7 +49,10 @@ import {
   type ExtendedPollSpec,
 } from "../core/poll-builder.js";
 import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
-import { attachGroupNotificationNames } from "./group-notification-names.js";
+import {
+  attachCallerNames,
+  attachGroupNotificationNames,
+} from "./group-notification-names.js";
 import {
   RawStanzaLog,
   rawStanzaLogEnabled,
@@ -618,6 +621,9 @@ export class WhatsAppService {
       if (sock.ws) {
         attachGroupNotificationNames(sock.ws, (jid, name) =>
           this.storage.learnName(jid, name, "group-notification"),
+        );
+        attachCallerNames(sock.ws, (jid, name) =>
+          this.storage.learnName(jid, name, "call"),
         );
       }
 
