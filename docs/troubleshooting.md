@@ -20,3 +20,5 @@ services:
 **The assistant does not see new tools after an upgrade.** MCP clients cache the tool list. Reconnect the client to the server.
 
 **Unread counts look wrong.** Counts are tracked from WhatsApp events since version 1.4.0; older unread state is not recovered. Reading a chat on any device resets it.
+
+**A group member shows only a phone number, but the phone shows a name.** WhatsApp sends a member's profile name with their messages and with the name list your phone gives a newly linked device, not when a group is listed. Until that person writes in a chat the server can see, only the number is known. See [Names of group members](tools/chats-contacts.md#names-of-group-members).
