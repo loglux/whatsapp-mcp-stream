@@ -62,7 +62,10 @@ export function shouldLogStanza(node: BinaryNode): boolean {
     case "ack":
     case "presence":
     case "chatstate":
-      // Messages carry user content; the others are high-volume noise.
+    case "status":
+    case "call":
+      // Messages carry user content, statuses (stories) and calls are other
+      // people's activity, the rest is high-volume noise.
       return false;
     case "notification":
       return true;
