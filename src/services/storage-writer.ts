@@ -59,18 +59,25 @@ export class StorageWriter {
    * with history or catch-up messages were lost. Keep them from any path.
    */
   private learnSenderName(msg: any, source: string): void {
-    const store = this.deps.storeService;
-    const name = typeof msg?.pushName === "string" ? msg.pushName.trim() : "";
-    if (!store || !name || msg?.key?.fromMe) return;
+    const name = typeof msg?.pushName === "string" ? msg.pushName : "";
+    if (!name || msg?.key?.fromMe) return;
     const raw = msg.key?.participant || msg.key?.remoteJid;
-    if (
-      typeof raw !== "string" ||
-      raw.endsWith("@g.us") ||
-      raw.endsWith("@broadcast")
-    ) {
-      return;
-    }
-    const jid = jidNormalizedUser(raw);
+    if (typeof raw !== "string") return;
+    this.learnName(raw, name, source);
+  }
+
+  /**
+   * Remember the profile name of a person. A saved (address book) name is kept,
+   * the same name is not written twice, and the bot's own JID is skipped. One
+   * log line says which `source` filled a name that was missing.
+   */
+  learnName(rawJid: string, rawName: string, source: string): void {
+    const store = this.deps.storeService;
+    const name = rawName.trim();
+    if (!store || !name) return;
+    if (rawJid.endsWith("@g.us") || rawJid.endsWith("@broadcast")) return;
+    const jid = jidNormalizedUser(rawJid);
+    if (!jid || jid === this.deps.getOwnJid()) return;
     const existing = store.getContactById(jid);
     if (existing?.pushname === name) return;
     store.upsertContact({
@@ -86,7 +93,7 @@ export class StorageWriter {
     if (!existing?.pushname) {
       log.info(
         { source, hadContact: Boolean(existing) },
-        "Learned a sender name from a stored message",
+        "Learned a sender name",
       );
     }
   }

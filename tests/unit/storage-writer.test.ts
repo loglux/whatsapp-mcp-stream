@@ -492,3 +492,43 @@ describe("StorageWriter.upsertMessage sender names", () => {
     expect(upsertContact).not.toHaveBeenCalled();
   });
 });
+
+describe("StorageWriter.learnName", () => {
+  function nameStore(existing: StoredContact | null = null) {
+    const upsertContact = vi.fn<(c: StoredContact) => void>();
+    const service = {
+      getContactById: vi.fn(() => existing),
+      upsertContact,
+    } as unknown as StoreService;
+    return { service, upsertContact };
+  }
+
+  it("stores the name of a group notification author", () => {
+    const { service, upsertContact } = nameStore();
+    buildWriter(service).learnName("77@lid", "Alice", "group-notification");
+    expect(upsertContact).toHaveBeenCalledTimes(1);
+    expect(upsertContact.mock.calls[0][0]).toMatchObject({
+      jid: "77@lid",
+      pushname: "Alice",
+    });
+  });
+
+  it("skips the bot's own JID", () => {
+    const { service, upsertContact } = nameStore();
+    buildWriter(service, "447@s.whatsapp.net").learnName(
+      "447:12@s.whatsapp.net",
+      "Me",
+      "group-notification",
+    );
+    expect(upsertContact).not.toHaveBeenCalled();
+  });
+
+  it("skips groups, broadcasts and empty names", () => {
+    const { service, upsertContact } = nameStore();
+    const writer = buildWriter(service);
+    writer.learnName("g@g.us", "x", "s");
+    writer.learnName("status@broadcast", "x", "s");
+    writer.learnName("77@lid", "   ", "s");
+    expect(upsertContact).not.toHaveBeenCalled();
+  });
+});

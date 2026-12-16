@@ -27,7 +27,7 @@ Group names are loaded when the server connects and kept up to date when groups 
 
 `get_group_info` can only show a participant's name when the server has learned it. WhatsApp does not send these names when a group is listed; a profile name (the one shown with a `~` in the official apps) reaches the server in two ways:
 
-- from a message, reaction or notification that person sends (the name is part of the packet), and
+- from a message or reaction that person sends, or from a group change they make (adding or removing a member, renaming the group); the name is part of the packet, and
 - from the list of names your phone sends to a linked device when the device is first linked.
 
 So a member who has not written anything since you linked the server may show only a phone number, even when the official apps show a name. This is a limit of the protocol as far as is known, not a missing lookup: the request the official apps use to open "Group info" returns no names either. A person's name appears as soon as they write. Setting `WA_RAW_STANZA_LOG=1` (see [configuration](../configuration.md)) records the raw group packets if you want to check what WhatsApp sent.
