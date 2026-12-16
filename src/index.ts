@@ -1,48 +1,56 @@
 // Load environment variables from .env file
-import 'dotenv/config';
+import "dotenv/config";
 
 // At the very top of src/index.ts, before any imports
-const cliTransport = process.argv.includes('--stdio')
-  ? 'stdio'
-  : process.argv.includes('--sse')
-    ? 'sse'
-    : (process.argv.includes('--http') || process.argv.includes('--streamable-http'))
-      ? 'http'
+const cliTransport = process.argv.includes("--stdio")
+  ? "stdio"
+  : process.argv.includes("--sse")
+    ? "sse"
+    : process.argv.includes("--http") ||
+        process.argv.includes("--streamable-http")
+      ? "http"
       : null;
 
-const envTransport = (process.env.TRANSPORT || '').toLowerCase();
+const envTransport = (process.env.TRANSPORT || "").toLowerCase();
 const resolvedEnvTransport =
-  envTransport === 'sse'
-    ? 'sse'
-    : (envTransport === 'http' || envTransport === 'streamable_http' || envTransport === 'streamable-http')
-      ? 'http'
-      : envTransport === 'stdio'
-        ? 'stdio'
+  envTransport === "sse"
+    ? "sse"
+    : envTransport === "http" ||
+        envTransport === "streamable_http" ||
+        envTransport === "streamable-http"
+      ? "http"
+      : envTransport === "stdio"
+        ? "stdio"
         : null;
 
-const resolvedTransport = cliTransport || resolvedEnvTransport || 'stdio';
+const resolvedTransport = cliTransport || resolvedEnvTransport || "stdio";
 
-if (resolvedTransport === 'stdio') {
+if (resolvedTransport === "stdio") {
   // Redirect stdout and stderr to prevent breaking MCP protocol
-  
+
   // // Silently discard all stdout writes
   // process.stdout.write = function(): boolean {
   //   return true; // Pretend it succeeded but don't actually write
   // };
-  
+
   // // Silently discard all stderr writes
   // process.stderr.write = function(): boolean {
   //   return true; // Pretend it succeeded but don't actually write
   // };
-  
+
   // Also silence console methods
   const noop = () => {};
-  console.log = console.info = console.debug = console.warn = console.error = noop;
+  console.log =
+    console.info =
+    console.debug =
+    console.warn =
+    console.error =
+      noop;
 }
 
-import { WhatsAppMcpServer } from './server.js';
-import { log, flushLogs } from './utils/logger.js';
-import { BrowserProcessManager } from './utils/browser-process-manager.js';
+import { WhatsAppMcpServer } from "./server.js";
+import { log, flushLogs } from "./utils/logger.js";
+import { BrowserProcessManager } from "./utils/browser-process-manager.js";
 
 // Global reference to the server instance
 let serverInstance: WhatsAppMcpServer | null = null;
@@ -57,13 +65,13 @@ const browserProcessManager = new BrowserProcessManager();
 async function gracefulShutdown(signal: string): Promise<void> {
   // Prevent multiple shutdown attempts
   if (isShuttingDown) {
-    log.info('Shutdown already in progress, ignoring additional signal');
+    log.info("Shutdown already in progress, ignoring additional signal");
     return;
   }
-  
+
   isShuttingDown = true;
   log.info(`Received ${signal}. Shutting down gracefully...`);
-  
+
   try {
     if (serverInstance) {
       // Use the server's shutdown method to clean up resources
@@ -72,11 +80,13 @@ async function gracefulShutdown(signal: string): Promise<void> {
       serverInstance = null;
     } else {
       // If server instance doesn't exist, we still need to clean up any browser processes
-      log.info('No server instance found, checking for orphaned browser processes...');
+      log.info(
+        "No server instance found, checking for orphaned browser processes...",
+      );
       await browserProcessManager.cleanupOrphanedProcesses();
     }
-    
-    log.info('Shutdown completed successfully');
+
+    log.info("Shutdown completed successfully");
     flushLogs();
 
     // Use a timeout to allow logs to be flushed before exiting
@@ -84,13 +94,16 @@ async function gracefulShutdown(signal: string): Promise<void> {
       process.exit(0);
     }, 500);
   } catch (error) {
-    log.error('Error during graceful shutdown:', error);
+    log.error("Error during graceful shutdown:", error);
 
     // Try one last time to clean up browser processes
     try {
       await browserProcessManager.cleanupOrphanedProcesses();
     } catch (cleanupError) {
-      log.error('Error during emergency browser process cleanup:', cleanupError);
+      log.error(
+        "Error during emergency browser process cleanup:",
+        cleanupError,
+      );
     }
     flushLogs();
 
@@ -102,42 +115,42 @@ async function gracefulShutdown(signal: string): Promise<void> {
 }
 
 // Handle process termination signals
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 
 // Handle uncaught exceptions
-process.on('uncaughtException', (error) => {
-  log.error('Uncaught Exception:', error);
-  gracefulShutdown('uncaughtException');
+process.on("uncaughtException", (error) => {
+  log.error("Uncaught Exception:", error);
+  gracefulShutdown("uncaughtException");
 });
 
 // Handle unhandled promise rejections
-process.on('unhandledRejection', (reason) => {
+process.on("unhandledRejection", (reason) => {
   const message =
     reason instanceof Error
-      ? `${reason.message}\n${reason.stack || ''}`
+      ? `${reason.message}\n${reason.stack || ""}`
       : JSON.stringify(reason);
 
   // Baileys иногда кидает "Timed Out" на сетевых запросах.
   // Не валим процесс из-за одиночных таймаутов.
-  if (typeof message === 'string' && message.includes('Timed Out')) {
+  if (typeof message === "string" && message.includes("Timed Out")) {
     log.warn(`Unhandled Promise Rejection (ignored timeout): ${message}`);
     return;
   }
 
   log.error(`Unhandled Promise Rejection: ${message}`);
-  gracefulShutdown('unhandledRejection');
+  gracefulShutdown("unhandledRejection");
 });
 
 async function main() {
-  log.info('Starting WhatsApp MCP Server...');
-  
+  log.info("Starting WhatsApp MCP Server...");
+
   // Clean up any orphaned browser processes before starting
   try {
-    log.info('Checking for orphaned browser processes...');
+    log.info("Checking for orphaned browser processes...");
     await browserProcessManager.cleanupOrphanedProcesses();
   } catch (error) {
-    log.warn('Error cleaning up orphaned processes during startup:', error);
+    log.warn("Error cleaning up orphaned processes during startup:", error);
     // Continue with startup even if cleanup fails
   }
 
@@ -151,8 +164,8 @@ async function main() {
     await serverInstance.start(transportType);
     log.info(`WhatsApp MCP Server started with ${transportType} transport.`);
   } catch (error) {
-    log.error('Failed to start server:', error);
-    await gracefulShutdown('startup failure');
+    log.error("Failed to start server:", error);
+    await gracefulShutdown("startup failure");
   }
 }
 

@@ -49,6 +49,7 @@ import {
   type ExtendedPollSpec,
 } from "../core/poll-builder.js";
 import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
+import { attachGroupNotificationNames } from "./group-notification-names.js";
 import {
   RawStanzaLog,
   rawStanzaLogEnabled,
@@ -612,6 +613,11 @@ export class WhatsAppService {
           log.warn({ err }, "Failed to enable raw WhatsApp packet capture");
         }
       }
+
+      // Baileys drops the author's name from group notifications; keep it.
+      attachGroupNotificationNames(sock.ws, (jid, name) =>
+        this.storage.learnName(jid, name, "group-notification"),
+      );
 
       sock.ev.on("connection.update", (update: any) => {
         const { connection, lastDisconnect, qr } = update;
