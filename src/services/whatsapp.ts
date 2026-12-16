@@ -615,9 +615,11 @@ export class WhatsAppService {
       }
 
       // Baileys drops the author's name from group notifications; keep it.
-      attachGroupNotificationNames(sock.ws, (jid, name) =>
-        this.storage.learnName(jid, name, "group-notification"),
-      );
+      if (sock.ws) {
+        attachGroupNotificationNames(sock.ws, (jid, name) =>
+          this.storage.learnName(jid, name, "group-notification"),
+        );
+      }
 
       sock.ev.on("connection.update", (update: any) => {
         const { connection, lastDisconnect, qr } = update;
