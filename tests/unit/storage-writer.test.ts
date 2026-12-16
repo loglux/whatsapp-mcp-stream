@@ -382,3 +382,113 @@ describe("StorageWriter.mergeGroupMetadataUpdate", () => {
     expect(store.upsertGroupMeta).not.toHaveBeenCalled();
   });
 });
+
+describe("StorageWriter.upsertMessage sender names", () => {
+  function nameStore(existing: StoredContact | null = null) {
+    const upsertContact = vi.fn<(c: StoredContact) => void>();
+    const service = {
+      upsertMessage: vi.fn(),
+      upsertMessageQuote: vi.fn(),
+      upsertMediaSource: vi.fn(),
+      getContactById: vi.fn(() => existing),
+      upsertContact,
+    } as unknown as StoreService;
+    return { service, upsertContact };
+  }
+
+  const incoming = (over: Record<string, unknown> = {}) => ({
+    key: {
+      remoteJid: "grp@g.us",
+      id: "A",
+      fromMe: false,
+      participant: "123@lid",
+    },
+    pushName: "Alice",
+    message: { conversation: "hi" },
+    ...over,
+  });
+
+  it("stores the sender name of a message that arrived from history", () => {
+    const { service, upsertContact } = nameStore();
+    buildWriter(service).upsertMessage(incoming(), "history");
+    expect(upsertContact).toHaveBeenCalledTimes(1);
+    const arg = upsertContact.mock.calls[0][0];
+    expect(arg.jid).toBe("123@lid");
+    expect(arg.pushname).toBe("Alice");
+    expect(arg.name).toBe("Alice");
+  });
+
+  it("uses the chat for a direct message", () => {
+    const { service, upsertContact } = nameStore();
+    buildWriter(service).upsertMessage(
+      incoming({
+        key: { remoteJid: "447@s.whatsapp.net", id: "B", fromMe: false },
+      }),
+    );
+    expect(upsertContact.mock.calls[0][0].jid).toBe("447@s.whatsapp.net");
+  });
+
+  it("keeps a saved name when adding the profile name", () => {
+    const { service, upsertContact } = nameStore({
+      jid: "123@lid",
+      name: "Alice (saved)",
+      pushname: null,
+      number: null,
+      is_group: 0,
+      is_my_contact: 1,
+      updated_at: 1,
+    });
+    buildWriter(service).upsertMessage(incoming());
+    const arg = upsertContact.mock.calls[0][0];
+    expect(arg.name).toBeNull();
+    expect(arg.pushname).toBe("Alice");
+    expect(arg.is_my_contact).toBe(1);
+  });
+
+  it("does not write again when the name is already stored", () => {
+    const { service, upsertContact } = nameStore({
+      jid: "123@lid",
+      name: "Alice",
+      pushname: "Alice",
+      number: null,
+      is_group: 0,
+      is_my_contact: 0,
+      updated_at: 1,
+    });
+    buildWriter(service).upsertMessage(incoming());
+    expect(upsertContact).not.toHaveBeenCalled();
+  });
+
+  it("updates a changed profile name", () => {
+    const { service, upsertContact } = nameStore({
+      jid: "123@lid",
+      name: "Old",
+      pushname: "Old",
+      number: null,
+      is_group: 0,
+      is_my_contact: 0,
+      updated_at: 1,
+    });
+    buildWriter(service).upsertMessage(incoming());
+    expect(upsertContact.mock.calls[0][0].pushname).toBe("Alice");
+  });
+
+  it("ignores own messages, empty names and group or broadcast senders", () => {
+    const { service, upsertContact } = nameStore();
+    const writer = buildWriter(service);
+    writer.upsertMessage(
+      incoming({ key: { remoteJid: "g@g.us", id: "1", fromMe: true } }),
+    );
+    writer.upsertMessage(incoming({ pushName: "  " }));
+    writer.upsertMessage(incoming({ pushName: undefined }));
+    writer.upsertMessage(
+      incoming({ key: { remoteJid: "g@g.us", id: "2", fromMe: false } }),
+    );
+    writer.upsertMessage(
+      incoming({
+        key: { remoteJid: "status@broadcast", id: "3", fromMe: false },
+      }),
+    );
+    expect(upsertContact).not.toHaveBeenCalled();
+  });
+});
