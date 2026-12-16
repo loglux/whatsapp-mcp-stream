@@ -279,7 +279,7 @@ export class WhatsAppService {
       (msg: any) => this.trackMessage(msg),
       (chat: any, unreadMode?: "absolute" | "delta") =>
         this.storage.upsertChat(chat, unreadMode),
-      (msg: WAMessage) => this.archiveMessage(msg),
+      (msg: WAMessage) => this.archiveMessage(msg, "history"),
       () => this.getChatCount(),
     );
     this.groupAudit = new GroupAuditEngine({
@@ -365,8 +365,8 @@ export class WhatsAppService {
     }
   }
 
-  private archiveMessage(message: WAMessage): void {
-    this.storage.upsertMessage(message);
+  private archiveMessage(message: WAMessage, source?: string): void {
+    this.storage.upsertMessage(message, source);
     this.pollArchive.ingestMessage(message);
     this.eventArchive.ingestMessage(message);
   }
@@ -734,7 +734,7 @@ export class WhatsAppService {
             continue;
           }
           this.trackMessage(msg);
-          this.archiveMessage(msg);
+          this.archiveMessage(msg, ev?.type);
           const jid = msg?.key?.remoteJid;
           if (jid) {
             this.storage.upsertChat({

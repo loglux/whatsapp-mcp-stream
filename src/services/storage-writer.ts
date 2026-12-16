@@ -5,6 +5,8 @@ import {
 } from "../core/mappers.js";
 import { encodeMediaSource } from "../core/media-content.js";
 import { extractQuote } from "../core/message-quote.js";
+import { jidNormalizedUser } from "baileys";
+import { log } from "../utils/logger.js";
 import { MessageIndexStore } from "./message-index-store.js";
 import type { StoreService } from "../providers/store/store-service.js";
 import type {
@@ -24,9 +26,15 @@ export interface StorageWriterDeps {
 export class StorageWriter {
   constructor(private readonly deps: StorageWriterDeps) {}
 
-  upsertMessage(msg: any): void {
+  /**
+   * `source` says which path delivered the message ("notify", "append",
+   * "history"); it only appears in the log line written when a message teaches
+   * us a sender name we did not have.
+   */
+  upsertMessage(msg: any, source = "other"): void {
     const store = this.deps.storeService;
     if (!store) return;
+    this.learnSenderName(msg, source);
     const mapped = mapMessage(msg, MessageIndexStore.serializeMessageId);
     const record: StoredMessage = {
       id: mapped.id,
@@ -43,6 +51,44 @@ export class StorageWriter {
     this.keepMediaSource(mapped.id, mapped.to, msg);
     const quote = extractQuote(msg?.message);
     if (quote) store.upsertMessageQuote(mapped.id, mapped.to, quote);
+  }
+
+  /**
+   * A received message carries the sender's profile name (`pushName`). Baileys
+   * turns it into a contact update only for live messages, so names that came
+   * with history or catch-up messages were lost. Keep them from any path.
+   */
+  private learnSenderName(msg: any, source: string): void {
+    const store = this.deps.storeService;
+    const name = typeof msg?.pushName === "string" ? msg.pushName.trim() : "";
+    if (!store || !name || msg?.key?.fromMe) return;
+    const raw = msg.key?.participant || msg.key?.remoteJid;
+    if (
+      typeof raw !== "string" ||
+      raw.endsWith("@g.us") ||
+      raw.endsWith("@broadcast")
+    ) {
+      return;
+    }
+    const jid = jidNormalizedUser(raw);
+    const existing = store.getContactById(jid);
+    if (existing?.pushname === name) return;
+    store.upsertContact({
+      jid,
+      // null keeps a stored (address book) name; a new contact gets this one.
+      name: existing?.name ? null : name,
+      pushname: name,
+      number: null,
+      is_group: 0,
+      is_my_contact: existing?.is_my_contact ?? 0,
+      updated_at: Date.now(),
+    });
+    if (!existing?.pushname) {
+      log.info(
+        { source, hadContact: Boolean(existing) },
+        "Learned a sender name from a stored message",
+      );
+    }
   }
 
   private keepMediaSource(id: string, chatJid: string, msg: any): void {
