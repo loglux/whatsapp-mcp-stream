@@ -503,9 +503,9 @@ describe("StorageWriter.learnName", () => {
     return { service, upsertContact };
   }
 
-  it("stores the name of a group notification author", () => {
+  it("stores the name of a caller", () => {
     const { service, upsertContact } = nameStore();
-    buildWriter(service).learnName("77@lid", "Alice", "group-notification");
+    buildWriter(service).learnName("77@lid", "Alice", "call");
     expect(upsertContact).toHaveBeenCalledTimes(1);
     expect(upsertContact.mock.calls[0][0]).toMatchObject({
       jid: "77@lid",
@@ -518,7 +518,7 @@ describe("StorageWriter.learnName", () => {
     buildWriter(service, "447@s.whatsapp.net").learnName(
       "447:12@s.whatsapp.net",
       "Me",
-      "group-notification",
+      "call",
     );
     expect(upsertContact).not.toHaveBeenCalled();
   });

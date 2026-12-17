@@ -49,10 +49,7 @@ import {
   type ExtendedPollSpec,
 } from "../core/poll-builder.js";
 import { rotateFile, rotationLimitsFromEnv } from "../utils/log-rotation.js";
-import {
-  attachCallerNames,
-  attachGroupNotificationNames,
-} from "./group-notification-names.js";
+import { attachCallerNames } from "./caller-names.js";
 import {
   RawStanzaLog,
   rawStanzaLogEnabled,
@@ -617,11 +614,8 @@ export class WhatsAppService {
         }
       }
 
-      // Baileys drops the author's name from group notifications; keep it.
+      // Baileys builds its call event without the caller's name; keep it.
       if (sock.ws) {
-        attachGroupNotificationNames(sock.ws, (jid, name) =>
-          this.storage.learnName(jid, name, "group-notification"),
-        );
         attachCallerNames(sock.ws, (jid, name) =>
           this.storage.learnName(jid, name, "call"),
         );
