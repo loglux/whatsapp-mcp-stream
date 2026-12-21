@@ -4,6 +4,6 @@
   "type": "module",
   "description": "Pinned version of the official MCP conformance suite. See README.md.",
   "devDependencies": {
-    "@modelcontextprotocol/conformance": "0.2.0-alpha.12"
+    "@modelcontextprotocol/conformance": "0.2.0"
   }
 }
