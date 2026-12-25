@@ -118,6 +118,22 @@ async function start(user = { id: creator, name: "" }) {
   return events;
 }
 
+it.each(["49000000002@g.us", "49000000002@lid"])(
+  "sends a poll to %s even when its digits match a phone number",
+  async (jid) => {
+    const events = await start();
+    events.emit("contacts.upsert", [{ id: alice, lid: aliceLid }]);
+    const sendMessage = vi.fn(async (recipient: string) => ({
+      key: { remoteJid: recipient },
+    }));
+    vi.spyOn(service, "getSocket").mockReturnValue({ sendMessage });
+    await service.sendPoll(jid, "Training?", ["Yes", "No"]);
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(jid, {
+      poll: { name: "Training?", values: ["Yes", "No"], selectableCount: 0 },
+    });
+  },
+);
+
 it("keeps the newest scoped vote over sync, aliases and restart", async () => {
   const events = await start();
   events.emit("contacts.upsert", [

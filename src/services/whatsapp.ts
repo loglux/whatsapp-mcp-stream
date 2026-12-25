@@ -1905,7 +1905,11 @@ export class WhatsAppService {
     },
   ): Promise<any> {
     const socket = this.getSocket();
-    const normalized = this.jidResolver.resolveLookupJid(jid);
+    // A group or LID can share its digits with an unrelated phone number.
+    const normalized =
+      jid.endsWith("@g.us") || JidResolver.isLidJid(jid)
+        ? JidResolver.normalizeJid(jid)
+        : this.jidResolver.resolveLookupJid(jid);
     const spec: ExtendedPollSpec = {
       question,
       options,
