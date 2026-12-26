@@ -89,6 +89,12 @@ export class JidResolver {
     if (!this.storeService || !normalized) return normalized;
     const direct = this.storeService.getChatById(normalized);
     if (direct) return normalized;
+    // Only a phone number maps to a LID. A group or a LID can share its digits
+    // with an unrelated phone number, so the digit lookup below must not run
+    // for them.
+    if (normalized.includes("@") && !JidResolver.isPnJid(normalized)) {
+      return normalized;
+    }
     const lidFromPn = this.storeService.getLidForPn(normalized);
     if (lidFromPn) return lidFromPn;
     const pnNumber = JidResolver.normalizePnNumber(normalized);

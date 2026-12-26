@@ -244,6 +244,15 @@ describe("JidResolver resolveLookupJid", () => {
       "abc@lid",
     );
   });
+
+  it.each(["447700900111@g.us", "447700900111@lid"])(
+    "does not map %s to a phone number that shares its digits",
+    (jid) => {
+      const { store, resolver } = freshResolver();
+      store.pnToLid.set("447700900111", "other@lid");
+      expect(resolver.resolveLookupJid(jid)).toBe(jid);
+    },
+  );
 });
 
 describe("JidResolver getRelatedJids", () => {
